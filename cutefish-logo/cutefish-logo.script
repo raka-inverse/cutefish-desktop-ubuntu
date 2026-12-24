@@ -50,82 +50,105 @@ Plymouth.SetRefreshFunction (refresh);
 
 #----------------------------------------- Dialogue --------------------------------
 
-status = "normal";
-
-fun dialog_setup()
+# Pixels are physical here: twice the size on a high-resolution screen.
+scale = 1;
+suffix = "";
+if (Window.GetHeight() >= 1400)
   {
-    local.box;
-    local.lock;
-    local.entry;
-    
-    box.image = Image("box.png");
-    lock.image = Image("lock.png");
-    entry.image = Image("entry.png");
-    
-    box.sprite = Sprite(box.image);
-    box.x = Window.GetWidth()  / 2 - box.image.GetWidth ()/2;
-    box.y = Window.GetHeight() / 2 - box.image.GetHeight()/2;
-    box.z = 10000;
-    box.sprite.SetPosition(box.x, box.y, box.z);
-    
-    lock.sprite = Sprite(lock.image);
-    lock.x = box.x + box.image.GetWidth()/2 - (lock.image.GetWidth() + entry.image.GetWidth()) / 2;
-    lock.y = box.y + box.image.GetHeight()/2 - lock.image.GetHeight()/2;
-    lock.z = box.z + 1;
-    lock.sprite.SetPosition(lock.x, lock.y, lock.z);
-    
-    entry.sprite = Sprite(entry.image);
-    entry.x = lock.x + lock.image.GetWidth();
-    entry.y = box.y + box.image.GetHeight()/2 - entry.image.GetHeight()/2;
-    entry.z = box.z + 1;
-    entry.sprite.SetPosition(entry.x, entry.y, entry.z);
-    
-    global.dialog.box = box;
-    global.dialog.lock = lock;
-    global.dialog.entry = entry;
-    global.dialog.bullet_image = Image("bullet.png");
-    dialog_opacity (1);
+    scale = 2;
+    suffix = "-2x";
   }
-    
-fun dialog_opacity(opacity)
+
+status = "normal";
+prompt_y = logo.sprite.GetY() + logo.image.GetHeight() + 24 * scale;
+entry_y = prompt_y + 32 * scale;
+message_y = entry_y + 52 * scale;
+
+fun text_image (text, brightness)
   {
-    dialog.box.sprite.SetOpacity (opacity);
-    dialog.lock.sprite.SetOpacity (opacity);
-    dialog.entry.sprite.SetOpacity (opacity);
+    return Image.Text(text, brightness, brightness, brightness, 1, "Sans " + 11 * scale);
+  }
+
+fun show_centred (sprite, image, y)
+  {
+    sprite.SetImage(image);
+    sprite.SetPosition(Math.Int(Window.GetWidth() / 2 - image.GetWidth() / 2), y, 10000);
+    sprite.SetOpacity(1);
+  }
+
+fun ends_with (text, end)
+  {
+    text = String(text);
+    end = String(end);
+    start = text.Length() - end.Length();
+    if (start < 0)
+      return 0;
+    return text.SubString(start, text.Length()) == end;
+  }
+
+# The prompt without the ": " at its end. The installer names an encrypted
+# system disk cutefish-root.
+fun prompt_text (text)
+  {
+    text = String(text);
+    length = text.Length();
+    while (length > 0 && (text.CharAt(length - 1) == " " || text.CharAt(length - 1) == ":"))
+      length--;
+    text = text.SubString(0, length);
+    if (ends_with(text, "disk cutefish-root"))
+      return "Enter the disk password";
+    return text;
+  }
+
+fun dialog_setup ()
+  {
+    global.dialog.prompt = Sprite();
+    global.dialog.entry_image = Image("entry" + suffix + ".png");
+    global.dialog.entry = Sprite();
+    show_centred(dialog.entry, dialog.entry_image, entry_y);
+    global.dialog.bullet_image = Image("bullet" + suffix + ".png");
+    global.dialog.step = dialog.bullet_image.GetWidth() + 6 * scale;
+    # Longer passwords fill the field.
+    global.dialog.room = Math.Int((dialog.entry_image.GetWidth() - 32 * scale + 6 * scale) / dialog.step);
+  }
+
+fun dialog_opacity (opacity)
+  {
+    dialog.prompt.SetOpacity(opacity);
+    dialog.entry.SetOpacity(opacity);
     for (index = 0; dialog.bullet[index]; index++)
-      {
-        dialog.bullet[index].sprite.SetOpacity(opacity);
-      }
+      dialog.bullet[index].SetOpacity(opacity);
   }
 
 fun display_normal_callback ()
   {
     global.status = "normal";
     if (global.dialog)
-      dialog_opacity (0);
+      dialog_opacity(0);
   }
 
 fun display_password_callback (prompt, bullets)
   {
     global.status = "password";
     if (!global.dialog)
-	dialog_setup();
-    else
-	dialog_opacity(1);
-    for (index = 0; dialog.bullet[index] || index < bullets; index++)
+      dialog_setup();
+    dialog.entry.SetOpacity(1);
+    show_centred(dialog.prompt, text_image(prompt_text(prompt), 0.75), prompt_y);
+    if (bullets > 0)
+      message_sprite.SetOpacity(0);
+    for (index = 0; dialog.bullet[index] || (index < bullets && index < dialog.room); index++)
       {
         if (!dialog.bullet[index])
           {
-            dialog.bullet[index].sprite = Sprite(dialog.bullet_image);
-            dialog.bullet[index].x = dialog.entry.x + index * dialog.bullet_image.GetWidth();
-            dialog.bullet[index].y = dialog.entry.y + dialog.entry.image.GetHeight() / 2 - dialog.bullet_image.GetHeight() / 2;
-            dialog.bullet[index].z = dialog.entry.z + 1;
-            dialog.bullet[index].sprite.SetPosition(dialog.bullet[index].x, dialog.bullet[index].y, dialog.bullet[index].z);
+            global.dialog.bullet[index] = Sprite(dialog.bullet_image);
+            dialog.bullet[index].SetPosition(dialog.entry.GetX() + 16 * scale + index * dialog.step,
+                                             entry_y + dialog.entry_image.GetHeight() / 2 - dialog.bullet_image.GetHeight() / 2,
+                                             10001);
           }
         if (index < bullets)
-          dialog.bullet[index].sprite.SetOpacity(1);
+          dialog.bullet[index].SetOpacity(1);
         else
-          dialog.bullet[index].sprite.SetOpacity(0);
+          dialog.bullet[index].SetOpacity(0);
       }
   }
 
@@ -152,12 +175,18 @@ Plymouth.SetQuitFunction(quit_callback);
 #----------------------------------------- Message --------------------------------
 
 message_sprite = Sprite();
-message_sprite.SetPosition(10, 10, 10000);
 
 fun message_callback (text)
 {
-  my_image = Image.Text(text, 1, 1, 1);
-  message_sprite.SetImage(my_image);
+  # What the initramfs says about an encrypted disk, for people.
+  if (ends_with(text, ": set up successfully"))
+    text = "";
+  if (ends_with(text, "bad password or options?"))
+    text = "Incorrect password";
+  if (text == "")
+    message_sprite.SetOpacity(0);
+  else
+    show_centred(message_sprite, text_image(text, 0.75), message_y);
 }
 
 Plymouth.SetMessageFunction(message_callback);
