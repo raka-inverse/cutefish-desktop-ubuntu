@@ -1,0 +1,88 @@
+--- a/debian/postinst
++++ b/debian/postinst
+@@ -1,19 +1,33 @@
+-#!/bin/sh
+-
+-set -e
+-
+-if [ "$1" = configure ]; then
+-	if ! grep -q '^Theme=' /etc/plymouth/plymouthd.conf 2>/dev/null; then
+-		plymouth-set-default-theme cutefish-logo
+-	fi
+-
+-	if command -v update-initramfs >/dev/null 2>&1; then
+-		update-initramfs -u
+-	fi
+-
+-	if [ -e /boot/grub/grub.cfg ] && command -v update-grub >/dev/null 2>&1; then
+-		update-grub
+-	fi
+-fi
+-
+-#DEBHELPER#
++#!/bin/sh
++
++set -e
++
++THEMES=/usr/share/plymouth/themes
++
++if [ "$1" = configure ]; then
++
++    update-alternatives --install \
++        "$THEMES/default.plymouth" \
++        default.plymouth \
++        "$THEMES/cutefish-logo/cutefish-logo.plymouth" \
++        200
++
++    update-alternatives --install \
++        "$THEMES/text.plymouth" \
++        text.plymouth \
++        "$THEMES/cutefish-text/cutefish-text.plymouth" \
++        200
++
++    if command -v update-initramfs >/dev/null 2>&1; then
++        update-initramfs -u
++    fi
++
++    if [ -e /boot/grub/grub.cfg ] && command -v update-grub >/dev/null 2>&1; then
++        update-grub
++    fi
++
++fi
++
++#DEBHELPER#
++
++exit 0
+--- a/debian/prerm
++++ b/debian/prerm
+@@ -1,9 +1,21 @@
+-#!/bin/sh
+-
+-set -e
+-
+-if [ "$1" = remove ] && [ "$(plymouth-set-default-theme 2>/dev/null)" = cutefish-logo ]; then
+-	plymouth-set-default-theme --reset
+-fi
+-
+-#DEBHELPER#
++#!/bin/sh
++
++set -e
++
++THEMES=/usr/share/plymouth/themes
++
++if [ "$1" = remove ]; then
++
++    update-alternatives --remove \
++        default.plymouth \
++        "$THEMES/cutefish-logo/cutefish-logo.plymouth"
++
++    update-alternatives --remove \
++        text.plymouth \
++        "$THEMES/cutefish-text/cutefish-text.plymouth"
++
++fi
++
++#DEBHELPER#
++
++exit 0

@@ -1,0 +1,214 @@
+name: Build Cutefish Ubuntu 26.04 Full Desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: CPU optimization profile
+        required: true
+        default: modern
+        type: choice
+        options:
+          - modern
+          - legacy
+          - both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cutefish-ubuntu2604-full-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Ubuntu Full AMD64 DEB (${{ matrix.variant }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 330
+
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.variant == 'both' && '["legacy","modern"]' || inputs.variant == 'modern' && '["modern"]' || '["legacy"]') }}
+
+    env:
+      BUILD_VARIANT: ${{ matrix.variant }}
+      CACHE_PREFIX: ${{ matrix.variant == 'modern' && 'cutefish-ubuntu-modern-v1' || 'cutefish-ubuntu-legacy-v1' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Runner hardware information
+        run: |
+          echo "Build variant: $BUILD_VARIANT"
+          echo "Cache prefix: $CACHE_PREFIX"
+          lscpu
+          free -h
+          df -h /
+          docker --version
+
+      - name: Verify build files
+        run: |
+          set -e
+
+          test -s versions.lock
+          test -s ci-build.sh
+          test -s ci-validate.sh
+          test -s scripts/ci-fetch.sh
+          test -s scripts/deps
+          test -s scripts/one
+          test -s scripts/ghost
+          test -s scripts/audit.py
+          test -s scripts/prepare
+          test -s patches/plymouth-theme.patch
+          test -s packaging/meta/DEBIAN/control
+          test ! -f patches/cutefish-core.patch
+          grep -q cutefish-desktop-ubuntu packaging/meta/DEBIAN/control
+          grep -q cutefish-dm scripts/projects
+          grep -q plymouth-theme scripts/projects
+          grep -q ubuntu26.04 scripts/one
+
+          bash -n ci-build.sh
+          bash -n ci-validate.sh
+          bash -n scripts/ci-fetch.sh
+          bash -n scripts/one
+
+          echo "Build files verified"
+
+      - name: Prepare directories
+        run: |
+          mkdir -p logs
+          mkdir -p packages
+          mkdir -p build
+          mkdir -p sources
+          mkdir -p dist
+          mkdir -p .ccache
+
+      - name: Pull Ubuntu 26.04
+        run: docker pull ubuntu:26.04
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .ccache
+          key: ${{ env.CACHE_PREFIX }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ env.CACHE_PREFIX }}-${{ runner.arch }}-
+
+      - name: Compile and validate Cutefish
+        run: |
+          docker run --rm \
+            --name cutefish-builder --shm-size=2g \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            -e DEBIAN_FRONTEND=noninteractive \
+            -e BUILD_VARIANT="$BUILD_VARIANT" \
+            ubuntu:26.04 \
+            bash -euo pipefail -c '
+              echo "CPU profile: $BUILD_VARIANT"
+              bash ci-build.sh
+              bash ci-validate.sh
+            '
+
+      - name: Prepare compiler cache
+        if: always()
+        run: |
+          if [ -d .ccache ]; then
+            sudo chown -R "$(id -u):$(id -g)" .ccache
+            du -sh .ccache
+          fi
+
+      - name: Save compiler cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: .ccache
+          key: ${{ env.CACHE_PREFIX }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Clean environment installation simulation
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
+            -w /workspace \
+            -e DEBIAN_FRONTEND=noninteractive \
+            ubuntu:26.04 \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get --simulate --no-remove install ./packages/*.deb
+            ' 2>&1 | tee logs/clean-simulation.log
+
+          if grep -Eq 'DOWNGRADED|^Remv |^Inst (cutefish-release|cutefish-computer-use|cutefish-installer) ' logs/clean-simulation.log; then
+            echo "Unexpected package transaction"
+            exit 1
+          fi
+        shell: bash
+
+      - name: Verify final packages
+        run: |
+          test -s logs/validated
+          test -s logs/package-list
+          grep -Fxq cutefish-desktop-ubuntu logs/package-list
+          grep -Fxq cutefish-dm logs/package-list
+          grep -Fxq cutefish-plymouth-theme logs/package-list
+          grep -Fxq cutefish-compositor logs/package-list
+          grep -Fxq cutefish-core logs/package-list
+          echo "=== Ubuntu Full Desktop packages verified ==="
+          sha256sum -c logs/validated
+          sha256sum -c SHA256SUMS
+          ls -lh packages/*.deb
+
+      - name: Prepare distribution
+        run: |
+          mkdir -p dist/packages
+
+          cp packages/*.deb dist/packages/
+          cp SHA256SUMS dist/
+          cp versions.lock dist/
+          cp logs/manifest dist/
+          cp logs/package-list dist/
+          cp LICENSE dist/
+
+          echo "=== Distribution contents ==="
+          ls -lh dist/packages/
+
+          echo "Cutefish Ubuntu Server 26.04 Full Desktop" > dist/BUILD-INFO.txt
+          echo "Architecture: amd64" >> dist/BUILD-INFO.txt
+          echo "CPU profile: $BUILD_VARIANT" >> dist/BUILD-INFO.txt
+          echo "Commit: $GITHUB_SHA" >> dist/BUILD-INFO.txt
+
+          if [ "$BUILD_VARIANT" = "modern" ]; then
+            echo "CPU target: x86-64-v3" >> dist/BUILD-INFO.txt
+            echo "Optimization: O3" >> dist/BUILD-INFO.txt
+          else
+            echo "CPU target: x86-64" >> dist/BUILD-INFO.txt
+            echo "Optimization: O2" >> dist/BUILD-INFO.txt
+          fi
+
+          du -sh dist/
+
+      - name: Upload Cutefish DEB packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: cutefish-ubuntu-26.04-full-amd64-${{ matrix.variant }}
+          path: dist/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cutefish-ubuntu-build-logs-${{ matrix.variant }}
+          path: logs/
+          retention-days: 3
+          if-no-files-found: warn
+
+      - name: Final storage information
+        if: always()
+        run: |
+          df -h /
+          du -sh build/ packages/ sources/ .ccache/ || true
