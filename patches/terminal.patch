@@ -1,0 +1,22 @@
+--- a/debian/postinst
++++ b/debian/postinst
+@@ -3,7 +3,7 @@
+ 
+ # Lets x-terminal-emulator, which runs Terminal=true applications, open this terminal.
+ if [ "$1" = "configure" ]; then
+-    update-alternatives --install /usr/bin/x-terminal-emulator x-terminal-emulator /usr/bin/cutefish-terminal 40
++    :
+ fi
+ 
+ #DEBHELPER#
+--- a/debian/prerm
++++ b/debian/prerm
+@@ -2,7 +2,7 @@
+ set -e
+ 
+ if [ "$1" = "remove" ] || [ "$1" = "deconfigure" ]; then
+-    update-alternatives --remove x-terminal-emulator /usr/bin/cutefish-terminal
++    :
+ fi
+ 
+ #DEBHELPER#

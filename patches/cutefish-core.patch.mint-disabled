@@ -1,0 +1,78 @@
+--- a/session/CMakeLists.txt
++++ b/session/CMakeLists.txt
+@@ -27,7 +27,4 @@
+ 
+ install(TARGETS ${TARGET} DESTINATION ${CMAKE_INSTALL_BINDIR})
+ install(PROGRAMS cutefish-wayland-session DESTINATION ${CMAKE_INSTALL_BINDIR})
+-install(FILES document-portal-stop.conf
+-        DESTINATION /usr/lib/systemd/user/xdg-document-portal.service.d
+-        RENAME cutefish-session.conf)
+ install(FILES cutefish-mimeapps.list DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)
+--- a/debian/postinst
++++ b/debian/postinst
+@@ -16,23 +16,7 @@
+ #
+ 
+ case "$1" in
+-    configure)
+-        update-alternatives --install /usr/bin/x-session-manager \
+-	x-session-manager /usr/bin/cutefish-session 60
+-
+-        # The shared Applications folder: administrators change it, others
+-        # through cutefish-applications-folder.
+-        mkdir -p /Applications
+-        chown root:sudo /Applications
+-        chmod 2775 /Applications
+-        setfacl -m g:sudo:rwx -m d:g:sudo:rwx /Applications
+-
+-        # Disk images that programs attach themselves are mounted here,
+-        # each user's in a folder of its own.
+-        mkdir -p /Volumes
+-        chown root:root /Volumes
+-        chmod 1777 /Volumes
+-    ;;
++    configure) : ;;
+ 
+     abort-upgrade|abort-remove|abort-deconfigure)
+ 
+--- a/debian/prerm
++++ b/debian/prerm
+@@ -18,7 +18,7 @@
+ 
+ case "$1" in
+     remove)
+-        update-alternatives --remove x-session-manager /usr/bin/cutefish-session
++        :
+     ;;
+ 
+     upgrade|deconfigure)
+--- a/debian/control
++++ b/debian/control
+@@ -37,8 +37,7 @@
+          cutefish-framework,
+          ${misc:Depends},
+          ${shlibs:Depends}
+-Recommends: va-driver-all | va-driver,
+-            systemd-coredump
++Recommends: va-driver-all | va-driver
+ Description: CutefishOS System Components
+  Provides the desktop session, system services and application launcher
+  support for Cutefish.
+--- a/debian/rules
++++ b/debian/rules
+@@ -2,3 +2,6 @@
+ 
+ %:
+ 	dh $@
++
++override_dh_installsystemd:
++	dh_installsystemd --no-enable --no-start
+--- a/cutefish-services/CMakeLists.txt
++++ b/cutefish-services/CMakeLists.txt
+@@ -106,6 +106,5 @@
+ install(TARGETS ${TARGET} DESTINATION ${CMAKE_INSTALL_BINDIR})
+ install(FILES appearance/gtk/gtk-3.0.css appearance/gtk/gtk-4.0.css
+         DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/${TARGET}/gtk)
+-install(FILES appearance/56-cutefish-sans.conf DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/fonts/conf.d)
+ install(FILES brightness/60-cutefish-ddc.rules DESTINATION lib/udev/rules.d)
+ install(FILES brightness/cutefish-ddc.conf DESTINATION lib/modules-load.d)

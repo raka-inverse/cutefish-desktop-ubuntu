@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+mkdir -p /var/lib/sgml-base /var/cache/man
+dpkg -i build/debs/*.deb
+dpkg --audit
+dpkg-query -W >logs/box-versions

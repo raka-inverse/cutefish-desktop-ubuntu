@@ -1,0 +1,37 @@
+# Build directories
+/build/
+/packages/
+/sources/
+/logs/
+/backup/
+/backups/
+/dist/
+
+# Build artifacts
+*.deb
+*.o
+*.a
+*.so
+*.tar.gz
+*.tar.xz
+*.zip
+
+# Local files
+STATUS.md
+SHA256SUMS
+*.log
+*.tmp
+
+# Credentials
+.env
+*.key
+*.pem
+*.p12
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# Editors
+.vscode/
+.idea/

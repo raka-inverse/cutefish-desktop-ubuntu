@@ -1,0 +1,25 @@
+set -e
+cd build/src
+edit(){
+ cp "$1" "$1.orig"
+ sed -i "$2" "$1"
+ diff -u --label a/"$1" --label b/"$1" "$1.orig" "$1" >>../../../patches/$PWDNAME.patch || test $? = 1
+ rm "$1.orig"
+}
+for PWDNAME in cutefish-toolkit cutefish-core terminal; do
+ cd $PWDNAME
+ case $PWDNAME in
+ cutefish-toolkit)
+ edit cmake/Skia.cmake 's/SKIA_NINJA} -C/SKIA_NINJA} -j2 -C/'
+ edit third_party/skia/BUILD.gn '/opts("ml[34]") {/,/^}/s/enabled = is_x86/enabled = false/'
+ for f in SkOpts SkBlitRow_opts SkSwizzler_opts; do edit third_party/skia/src/core/$f.cpp '/Supports(SkX64::ML[34])/d'; done;;
+ cutefish-core)
+ edit session/CMakeLists.txt '/install(FILES document-portal-stop.conf/,/RENAME/d'
+ edit debian/postinst '/^    configure)/,/^    ;;/c\    configure) : ;;'
+ edit debian/prerm 's/.*update-alternatives.*/        :/'
+ edit debian/control '/^Recommends:/s/,$//; /systemd-coredump/d';;
+ terminal)
+ for f in postinst prerm; do edit debian/$f 's/.*update-alternatives.*/    :/'; done;;
+ esac
+ cd ..
+done

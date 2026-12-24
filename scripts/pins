@@ -1,0 +1,15 @@
+#!/bin/bash
+set -eu
+for list in sources/packaging-*/debian/cutefish-ghostty-vt/{zig,upstream}; do
+key=$(awk '$1=="minisign-key"{print $2}' "$list")
+while read -r name url hash; do
+case "$name" in orig|zigdeps|x86_64)
+ f=sources/${url##*/}
+ for suffix in '' .minisig; do
+ test -s "$f$suffix" || { curl -fLsS --retry 3 "$url$suffix" -o "$f$suffix.part"; mv "$f$suffix.part" "$f$suffix"; }
+ done
+ echo "$hash  $f" | sha256sum -c -
+ if [ "$1" = verify ]; then minisign -Vq -P "$key" -m "$f"; fi
+esac
+done < "$list"
+done

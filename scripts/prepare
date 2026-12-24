@@ -1,0 +1,17 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p build/src
+for i in $(cat scripts/projects); do
+ d=build/src/$i
+ test ! -d "$d" || continue
+ (cd sources; sha256sum -c "$i.sha256")
+ mkdir "$d"
+ tar xf sources/$i.tar.gz --strip-components=1 -C "$d"
+ cp -a sources/packaging-*/debian/$i/debian "$d/"
+ if [ "$i" = cutefish-toolkit ]; then
+  mkdir -p "$d/third_party/skia"
+  tar xf sources/skia.tar.gz --strip-components=1 -C "$d/third_party/skia"
+ fi
+ if test -f patches/$i.patch; then patch -d "$d" -p1 < patches/$i.patch; fi
+done

@@ -1,0 +1,96 @@
+--- a/cmake/Skia.cmake
++++ b/cmake/Skia.cmake
+@@ -58,7 +58,7 @@
+     SOURCE_DIR ${SKIA_SOURCE_DIR}
+     BINARY_DIR ${SKIA_BUILD_DIR}
+     CONFIGURE_COMMAND ${SKIA_GN} gen ${SKIA_BUILD_DIR} --root=${SKIA_SOURCE_DIR}
+-    BUILD_COMMAND ${SKIA_NINJA} -C ${SKIA_BUILD_DIR}
++    BUILD_COMMAND ${SKIA_NINJA} -j2 -C ${SKIA_BUILD_DIR}
+         skia modules/svg modules/skresources modules/skparagraph modules/skshaper
+         modules/skunicode
+     INSTALL_COMMAND ""
+--- a/third_party/skia/BUILD.gn
++++ b/third_party/skia/BUILD.gn
+@@ -175,7 +175,7 @@
+ is_loong64 = current_cpu == "loong64"
+ 
+ opts("ml3") {
+-  enabled = is_x86
++  enabled = false
+   sources = skia_opts.ml3_sources
+   if (is_win) {
+     cflags = [ "/arch:AVX2" ]
+@@ -187,7 +187,7 @@
+ }
+ 
+ opts("ml4") {
+-  enabled = is_x86
++  enabled = false
+   sources = skia_opts.ml4_sources
+   if (is_win) {
+     cflags = [ "/arch:AVX512" ]
+--- a/third_party/skia/src/core/SkOpts.cpp
++++ b/third_party/skia/src/core/SkOpts.cpp
+@@ -53,13 +53,11 @@
+         // All Init_foo functions are omitted when optimizing for size
+     #elif defined(SK_CPU_X86)
+         #if SK_CPU_X64_LEVEL < SK_CPU_X64_LEVEL_AVX2
+-            if (SkCpu::Supports(SkX64::ML3)) { Init_ml3(); }
+         #endif
+ 
+         #if (SK_CPU_X64_LEVEL < SK_CPU_X64_LEVEL_ML4)
+             // TODO(kjlubick): Remove the SK_ENABLE_AVX512_OPTS flag in favor of the disable one
+             #if defined(SK_ENABLE_AVX512_OPTS) && !defined(SK_DISABLE_AVX512_OPTS)
+-                if (SkCpu::Supports(SkX64::ML4)) { Init_ml4(); }
+             #endif
+         #endif
+ 
+--- a/third_party/skia/src/core/SkBlitRow_opts.cpp
++++ b/third_party/skia/src/core/SkBlitRow_opts.cpp
+@@ -29,7 +29,6 @@
+         // All Init_foo functions are omitted when optimizing for size
+     #elif defined(SK_CPU_X86)
+         #if SK_CPU_X64_LEVEL < SK_CPU_X64_LEVEL_AVX2
+-            if (SkCpu::Supports(SkX64::ML3)) { Init_BlitRow_ml3(); }
+         #endif
+     #elif defined(SK_CPU_LOONGARCH)
+         #if SK_CPU_LSX_LEVEL < SK_CPU_LSX_LEVEL_LASX
+--- a/third_party/skia/src/core/SkSwizzler_opts.cpp
++++ b/third_party/skia/src/core/SkSwizzler_opts.cpp
+@@ -44,7 +44,6 @@
+         #endif
+ 
+         #if SK_CPU_X64_LEVEL < SK_CPU_X64_LEVEL_AVX2
+-            if (SkCpu::Supports(SkX64::ML3)) { Init_Swizzler_ml3(); }
+         #endif
+     #elif defined(SK_CPU_LOONGARCH)
+         #if SK_CPU_LSX_LEVEL < SK_CPU_LSX_LEVEL_LASX
+--- a/third_party/skia/modules/skcms/BUILD.gn
++++ b/third_party/skia/modules/skcms/BUILD.gn
+@@ -31,7 +31,7 @@
+ }
+ 
+ arch("skcms_TransformHsw") {
+-  enabled = current_cpu == "x64" && target_os != "android"
++  enabled = false
+   sources = skcms_TransformHsw
+   if (is_win) {
+     if (is_clang) {
+@@ -53,7 +53,7 @@
+ }
+ 
+ arch("skcms_TransformSkx") {
+-  enabled = current_cpu == "x64" && target_os != "android"
++  enabled = false
+   sources = skcms_TransformSkx
+   if (is_win) {
+     if (is_clang) {
+@@ -85,7 +85,7 @@
+   if (!is_win || is_clang) {
+     cflags += [ "-std=c11" ]
+   }
+-  if (target_cpu != "x64" || target_os == "android") {
++  if (true) {
+     defines = [
+       "SKCMS_DISABLE_HSW",
+       "SKCMS_DISABLE_SKX",

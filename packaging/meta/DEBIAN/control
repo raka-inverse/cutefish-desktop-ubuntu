@@ -1,0 +1,57 @@
+Package: cutefish-desktop-ubuntu
+Version: 1.0+ubuntu26.04.1
+Architecture: all
+Maintainer: Raka Wijaya <raka-inverse@users.noreply.github.com>
+Section: metapackages
+Priority: optional
+Homepage: https://github.com/raka-inverse/cutefish-desktop-ubuntu
+Depends: cutefish-calculator,
+ cutefish-calendar,
+ cutefish-clock,
+ cutefish-compositor,
+ cutefish-core,
+ cutefish-disk-utility,
+ cutefish-dm,
+ cutefish-filemanager,
+ cutefish-framework,
+ cutefish-icon-theme,
+ cutefish-plymouth-theme,
+ cutefish-preview,
+ cutefish-qt-plugins,
+ cutefish-settings,
+ cutefish-system-monitor,
+ cutefish-terminal,
+ cutefish-text-editor,
+ cutefish-toolkit,
+ cutefish-video-player,
+ cutefish-wallpapers,
+ xdg-desktop-portal-cutefish,
+ sound-theme-freedesktop,
+ network-manager,
+ bluez,
+ pipewire,
+ pipewire-pulse,
+ wireplumber,
+ upower,
+ dbus-user-session,
+ xwayland,
+ xdg-user-dirs,
+ xdg-desktop-portal,
+ libgl1-mesa-dri,
+ mesa-vulkan-drivers,
+ polkitd,
+ gnome-keyring,
+ libpam-gnome-keyring,
+ plymouth,
+ fonts-inter,
+ fonts-noto-core,
+ fonts-noto-mono,
+ fonts-noto-color-emoji
+Recommends: fonts-noto-cjk,
+ alsa-utils,
+ pavucontrol
+Description: Full Cutefish Desktop Environment for Ubuntu Server 26.04
+ Unofficial native Cutefish desktop distribution for Ubuntu.
+ Includes the Wayland compositor, desktop shell, display manager,
+ boot splash, desktop applications and system integration.
+ Preserves the Ubuntu operating system identity.

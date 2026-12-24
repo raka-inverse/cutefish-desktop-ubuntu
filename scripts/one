@@ -1,0 +1,61 @@
+#!/bin/bash
+set -euo pipefail
+
+export DEB_BUILD_OPTIONS="parallel=2"
+export DEB_BUILD_MAINT_OPTIONS="optimize=-lto"
+
+BUILD_VARIANT="${BUILD_VARIANT:-legacy}"
+
+case "$BUILD_VARIANT" in
+    legacy)
+        echo "=== Legacy CPU optimization ==="
+        export DEB_CFLAGS_MAINT_APPEND="-O2 -march=x86-64 -mtune=generic -mno-avx2 -mno-fma -mno-bmi2 -g0"
+        ;;
+    modern)
+        echo "=== Modern CPU optimization ==="
+        export DEB_CFLAGS_MAINT_APPEND="-O3 -march=x86-64-v3 -mtune=generic -g0"
+        ;;
+    *)
+        echo "Unknown BUILD_VARIANT: $BUILD_VARIANT" >&2
+        exit 1
+        ;;
+esac
+
+export DEB_CXXFLAGS_MAINT_APPEND="$DEB_CFLAGS_MAINT_APPEND"
+
+export CMAKE_BUILD_PARALLEL_LEVEL=2
+
+echo "Build variant: $BUILD_VARIANT"
+echo "Compiler flags: $DEB_CFLAGS_MAINT_APPEND"
+
+cd build/src/"$1"
+
+if [[ $1 == cutefish-toolkit ]]; then
+    export DEB_BUILD_OPTIONS=parallel=1
+    export CMAKE_BUILD_PARALLEL_LEVEL=1
+fi
+
+pkg=$(awk '/^Package:/{print $2;exit}' debian/control)
+
+if ! head -1 debian/changelog | grep -Fq ubuntu26.04; then
+    sed -i '1s/) /+ubuntu26.04.1) /' debian/changelog
+fi
+
+export PATH="/workspace/build/zig:$PATH"
+
+dpkg-buildpackage -b -nc -us -uc -j"$CMAKE_BUILD_PARALLEL_LEVEL"
+
+cd ..
+
+for f in "${pkg}"_*.deb "${pkg}"-dbgsym_*.deb; do
+    test -f "$f" || continue
+
+    dest=/workspace/packages
+
+    case "$f" in
+        *-dbgsym_*) dest+=/debug;;
+        *-dev_*) dest+=/dev;;
+    esac
+
+    cp "$f" "$dest/"
+done

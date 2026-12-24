@@ -1,0 +1,5 @@
+set -e
+for repo in $(cat scripts/projects); do
+test -s logs/$repo.json || curl -fLsS --retry 2 https://api.github.com/repos/cutefishos/$repo/commits/HEAD -o logs/$repo.json || continue
+test -f sources/$repo.sha256 || bash scripts/fetch $repo || echo failed $repo
+done

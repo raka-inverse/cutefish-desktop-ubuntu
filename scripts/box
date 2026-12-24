@@ -1,0 +1,20 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+if [ "$(id -u)" != 0 ]; then exec unshare -Urmpf scripts/box "$@"; fi
+base=$PWD/build/box
+r=$base/root
+mkdir -p "$r"/{dev,proc,tmp,run,root,workspace,var/log,var/cache,var/tmp,sys}
+for path in usr etc var/lib/dpkg; do
+ d=$base/${path##*/}
+ mkdir -p "$d"/{upper,work} "$r/$path"
+ mount -t overlay overlay -o lowerdir=/$path,upperdir=$d/upper,workdir=$d/work,userxattr "$r/$path"
+done
+for path in bin sbin lib lib64; do ln -sfn usr/$path "$r/$path"; done
+for path in null zero random urandom; do touch "$r/dev/$path"; mount --bind /dev/$path "$r/dev/$path"; done
+ln -sfn /proc/self/fd "$r/dev/fd"
+mount -t proc proc "$r/proc"
+mkdir -p "$r/run/systemd/resolve"
+cp -L /etc/resolv.conf "$r/run/systemd/resolve/stub-resolv.conf"
+mount --bind "$PWD" "$r/workspace"
+exec chroot "$r" /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/usr/sbin HOME=/root LANG=C.UTF-8 bash -ec 'cd /workspace; exec "$@"' box "$@"

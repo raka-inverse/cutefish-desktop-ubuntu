@@ -1,0 +1,13 @@
+#!/bin/bash
+set -eu
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+for deb in packages/*.deb; do dpkg-deb -x "$deb" "$dir"; done
+export LD_LIBRARY_PATH="$dir/usr/lib/x86_64-linux-gnu:$dir/usr/lib"
+while IFS= read -r -d '' f; do
+ readelf -h "$f" 2>/dev/null | grep -q 'Type:.*DYN' || continue
+ echo "$f"
+ readelf -d -n "$f"
+ ldd -r "$f" 2>&1
+ objdump -d --no-show-raw-insn "$f" | awk '/^[[:space:]]*[a-f0-9]+:/ && ($2 ~ /^(vfm|vfnm|pdep|pext|mulx|shlx|shrx|sarx|bzhi|rorx|vpbroadcast|vpermd|vpgather)/ || /%zmm/ || ($2 ~ /^vp/ && /%ymm/)) {print "REVIEW-ISA",$0}'
+done < <(find "$dir" -type f -print0)

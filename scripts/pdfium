@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+cd build/src/cutefish-framework
+if ! test -f third_party/pdfium-deps/.revision; then bash scripts/fetch-pdfium.sh; fi
+pin=$(awk -F= '/^PDFIUM_REVISION=/{print $2}' scripts/fetch-pdfium.sh)
+test "$(git -C third_party/pdfium rev-parse HEAD)" = "$pin"
+test "$(cat third_party/pdfium-deps/.revision)" = "$pin"
+git -C third_party/pdfium diff --exit-code HEAD
+if [ ! -f ../../../logs/pdfium.sha256 ]; then
+ find third_party/pdfium-deps -type f -print0 | sort -z | xargs -0 sha256sum >../../../logs/pdfium.sha256
+fi
+sha256sum -c ../../../logs/pdfium.sha256

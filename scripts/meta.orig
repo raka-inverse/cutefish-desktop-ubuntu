@@ -1,0 +1,7 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export SOURCE_DATE_EPOCH=1798070400
+mkdir -p packages/{debug,dev}
+dpkg-deb --root-owner-group -Zxz -z6 --build packaging/meta packages/
+sha256sum packages/*.deb > SHA256SUMS

@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+bash scripts/pins verify
+mkdir -p build/zig build/src/cutefish-ghostty-vt/zigdeps
+tar xf sources/zig-*.tar.xz --strip-components=1 -C build/zig
+d=build/src/cutefish-ghostty-vt
+tar xf sources/libghostty-vt-*-deps.tar.gz --strip-components=1 -C $d/zigdeps
+tar xf sources/libghostty-vt-1.0.1.tar.gz --strip-components=1 -C $d
+cp -a sources/packaging-*/debian/cutefish-ghostty-vt/debian "$d/"
+sed -i 's/--system /-j2 --system /' "$d/debian/rules"
+bash scripts/one cutefish-ghostty-vt
+dpkg -i packages/dev/cutefish-ghostty-vt-dev_*.deb

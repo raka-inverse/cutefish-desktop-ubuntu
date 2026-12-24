@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p build/debs/partial
+apt-get -y --no-remove --download-only -o Debug::NoLocking=1 -o Dir::Cache::archives="$PWD/build/debs" --no-install-recommends install $(cat scripts/deps)
+mkdir -p build/box/{dpkg,etc,usr}/upper
+tar -C /var/lib/dpkg --exclude=./lock --exclude=./lock-frontend --exclude=./triggers/Lock -cf - . | tar -C build/box/dpkg/upper -xf -
+chmod -R u+rwX build/box/dpkg/upper
+touch build/box/dpkg/upper/{lock,lock-frontend,triggers/Lock}
+for d in usr etc; do
+ (cd /$d; find . -type d -print0 2>/dev/null || true) | (cd build/box/$d/upper; xargs -0 mkdir -p)
+done
+scripts/box bash scripts/setup

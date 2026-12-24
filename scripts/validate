@@ -1,0 +1,13 @@
+#!/bin/bash
+set -eu
+rm -f logs/validated
+sha256sum packages/*.deb > SHA256SUMS
+find packages/dev packages/debug -name '*.deb' -exec sha256sum {} + >logs/extra.sha256
+ok=0
+python3 scripts/audit.py >logs/audit 2>&1 || ok=1
+scripts/box bash scripts/elf >logs/elf 2>&1 || ok=1
+if grep -Eq 'not found|undefined symbol|REVIEW-ISA|ISA needed:.*x86-64-v[34]' logs/elf; then ok=1; fi
+LC_ALL=C apt-get --simulate --no-remove install ./packages/*.deb >logs/simulation 2>&1 || ok=1
+if grep -Eq 'DOWNGRADED|^Remv |^Inst (cutefish-dm|cutefish-release|cutefish-computer-use|cutefish-plymouth-theme) ' logs/simulation; then ok=1; fi
+if [ "$ok" = 0 ]; then sha256sum SHA256SUMS > logs/validated; fi
+exit "$ok"

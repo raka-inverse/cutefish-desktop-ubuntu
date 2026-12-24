@@ -1,0 +1,247 @@
+name: Ubuntu 26.04 Full Desktop Preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: Ubuntu Server Compatibility Check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify repository structure
+        run: |
+          set -euo pipefail
+
+          test -s versions.lock
+          test -s scripts/projects
+          test -s scripts/deps
+          test -s scripts/one
+          test -s scripts/ghost
+          test -s scripts/prepare
+          test -s scripts/ci-fetch.sh
+          test -s scripts/audit.py
+          test -s ci-build.sh
+          test -s ci-validate.sh
+          test -s packaging/meta/DEBIAN/control
+
+          echo "=== Repository structure OK ==="
+
+      - name: Check script syntax
+        run: |
+          set -euo pipefail
+
+          for script in \
+            ci-build.sh \
+            ci-validate.sh \
+            scripts/one \
+            scripts/ghost \
+            scripts/prepare \
+            scripts/ci-fetch.sh \
+            scripts/pdfium \
+            scripts/pins \
+            scripts/elf
+          do
+            bash -n "$script"
+            echo "[OK] $script"
+          done
+
+          python3 -m py_compile scripts/audit.py
+
+      - name: Verify source lock
+        run: |
+          set -euo pipefail
+
+          echo "=== Locked repositories ==="
+
+          awk '{
+            if (NF != 3 ||
+                length($2) != 40 ||
+                length($3) != 64 ||
+                $2 !~ /^[a-f0-9]+$/ ||
+                $3 !~ /^[a-f0-9]+$/ ||
+                seen[$1]++) {
+              print "Invalid lock entry:", $0
+              exit 1
+            }
+            print "[OK]", $1
+          }' versions.lock
+
+          test "$(awk 'END {print NR}' versions.lock)" -eq 23
+
+          test "$(wc -w < scripts/projects)" -eq 21
+
+          for project in $(cat scripts/projects) skia packaging; do
+            grep -q "^$project " versions.lock
+          done
+
+          echo "=== Source lock verified ==="
+
+      - name: Pull Ubuntu 26.04
+        run: docker pull ubuntu:26.04
+
+      - name: Check Ubuntu dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p logs
+
+          docker run --rm -i \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
+            -w /workspace \
+            -e DEBIAN_FRONTEND=noninteractive \
+            ubuntu:26.04 \
+            bash -s 2>&1 <<'EOF' | tee logs/preflight.log
+
+          set -euo pipefail
+
+          export LC_ALL=C.UTF-8
+
+          echo "=== OPERATING SYSTEM ==="
+
+          cat /etc/os-release
+          dpkg --print-architecture
+
+          echo "=== UPDATE APT ==="
+
+          apt-get update
+
+          echo "=== APT SOURCES ==="
+
+          cat /etc/apt/sources.list.d/*.sources
+
+          echo "=== BUILD DEPENDENCIES ==="
+
+          apt-get --simulate --no-remove \
+            --no-install-recommends install \
+            build-essential \
+            ccache \
+            ca-certificates \
+            curl \
+            git \
+            patch \
+            xz-utils \
+            unzip \
+            gettext \
+            file \
+            python3 \
+            python-is-python3 \
+            binutils \
+            gnupg \
+            dpkg-dev \
+            $(cat scripts/deps)
+
+          echo "=== BUILD DEPENDENCIES PASSED ==="
+
+          echo "=== METAPACKAGE VALIDATION ==="
+
+          dpkg-deb --root-owner-group \
+            --build packaging/meta /tmp/cutefish-meta.deb
+
+          dpkg-deb -I /tmp/cutefish-meta.deb
+
+          echo "=== EXTERNAL RUNTIME DEPENDENCIES ==="
+
+          runtime=$(
+            dpkg-deb -f /tmp/cutefish-meta.deb Depends |
+            tr ',' '\n' |
+            sed 's/^[[:space:]]*//' |
+            grep -Ev '^(cutefish-|xdg-desktop-portal-cutefish$)'
+          )
+
+          printf '%s\n' "$runtime"
+
+          apt-get --simulate --no-remove install \
+            $runtime \
+            accountsservice \
+            acl \
+            packagekit \
+            gsettings-desktop-schemas \
+            adduser \
+            tzdata \
+            btrfs-progs \
+            dosfstools \
+            e2fsprogs \
+            exfatprogs \
+            ntfs-3g \
+            udisks2 \
+            xfsprogs \
+            libmpv2 \
+            plymouth-label
+
+          echo "=== RUNTIME DEPENDENCIES PASSED ==="
+
+          echo "=== PACKAGE VERSIONS ==="
+
+          apt-cache policy \
+            plymouth \
+            plymouth-label \
+            libmpv-dev \
+            libmpv2 \
+            libical-dev \
+            libpam0g-dev \
+            libsystemd-dev \
+            systemd \
+            wayland-protocols \
+            libwayland-dev \
+            qt6-base-dev \
+            ccache \
+            libgtest-dev
+
+          echo "=== CHECK PLYMOUTH ==="
+
+          apt-get install -y --no-install-recommends \
+            plymouth \
+            plymouth-label
+
+          if command -v plymouth-set-default-theme; then
+            echo "PLYMOUTH_DEBIAN_METHOD=AVAILABLE"
+          else
+            echo "PLYMOUTH_DEBIAN_METHOD=MISSING"
+            echo "::warning::Ubuntu Plymouth adaptation required"
+          fi
+
+          if command -v update-alternatives; then
+            echo "UPDATE_ALTERNATIVES=AVAILABLE"
+          fi
+
+          echo "=== PLYMOUTH FILES ==="
+
+          dpkg -L plymouth
+          dpkg -L plymouth-label
+
+          echo "=== PLYMOUTH THEME DIRECTORY ==="
+
+          ls -la /usr/share/plymouth/themes/ || true
+
+          echo "=== PLYMOUTH CONFIGURATION ==="
+
+          cat /etc/plymouth/plymouthd.conf 2>/dev/null || true
+
+          echo "=== PREFLIGHT COMPLETED ==="
+
+          EOF
+
+      - name: Upload preflight logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cutefish-ubuntu-preflight-logs
+          path: logs/
+          retention-days: 3
+          if-no-files-found: warn
+
+      - name: Final storage information
+        if: always()
+        run: |
+          df -h /

@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+repo=$1
+sha=$(python3 -c "import json;print(json.load(open('logs/$repo.json'))['sha'])")
+cd sources
+curl --retry 3 -fLsS https://codeload.github.com/cutefishos/$repo/tar.gz/$sha -o $repo.tar.gz
+test "$(gzip -dc $repo.tar.gz | head -c 1024 | grep -aoE "[a-f0-9]{40}" | head -1)" = "$sha" || exit 1
+tar xf $repo.tar.gz
+sha256sum $repo.tar.gz > $repo.sha256
