@@ -1,0 +1,36 @@
+--- a/src/accelerators/accelerator_controller.h
++++ b/src/accelerators/accelerator_controller.h
+@@ -40,6 +40,7 @@
+     }
+ 
+     bool portalShortcutsAllowed() const;
++    bool sameAppCycleAllowed() const;
+     bool hasDesktopShortcut(const Accelerator &accelerator) const;
+ 
+ 
+--- a/src/accelerators/accelerator_controller.cpp
++++ b/src/accelerators/accelerator_controller.cpp
+@@ -78,6 +78,13 @@
+     return m_manager.process(accelerator);
+ }
+ 
++bool AcceleratorController::sameAppCycleAllowed() const
++{
++    return acceleratorProcessingRestriction(
++               AcceleratorAction::CycleForwardMru)
++           == Restriction::None;
++}
++
+ bool AcceleratorController::portalShortcutsAllowed() const
+ {
+     if (m_preventProcessing)
+--- a/src/accelerators/accelerator_filter.cpp
++++ b/src/accelerators/accelerator_filter.cpp
+@@ -212,6 +212,7 @@
+         return true;
+     }
+     if (pressed && evdevCode == KEY_GRAVE && m_windowCycle && !m_windowCycle->isCycling()
++        && m_controller->sameAppCycleAllowed()
+         && shouldProcessAcceleratorNow(accelerator)) {
+         const auto mods = accelerator.modifiers() & ~ShiftDown;
+         const Accelerator tab(XKB_KEY_Tab, KEY_TAB, mods, Accelerator::KeyState::Pressed);

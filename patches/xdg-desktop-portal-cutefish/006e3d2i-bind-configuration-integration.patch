@@ -1,0 +1,285 @@
+--- /dev/null
++++ b/src/shortcutbatchintegrity.h
+@@ -0,0 +1,43 @@
++// SPDX-License-Identifier: BSD-3-Clause
++
++#pragma once
++
++#include "shortcutapprovalbatch.h"
++#include "shortcutrequestparser.h"
++
++#include <cstddef>
++
++class ShortcutBatchIntegrity
++{
++public:
++    using Entries = ShortcutRequestParser::Entries;
++    using Batch = ShortcutApprovalBatch;
++
++    static bool matches(
++            const Entries &requested,
++            const Batch &approved)
++    {
++        if (requested.empty() ||
++            requested.size() > ShortcutPresentation::maxEntries ||
++            !approved.sealed() ||
++            approved.size() != requested.size())
++            return false;
++
++        for (std::size_t i = 0;
++                i < requested.size(); ++i) {
++            const auto *item = approved.item(i);
++
++            if (!item)
++                return false;
++
++            const auto &expected = requested[i];
++            const auto &actual = item->entry;
++
++            if (actual.id != expected.id ||
++                actual.description != expected.description)
++                return false;
++        }
++
++        return true;
++    }
++};
+--- /dev/null
++++ b/src/shortcutconfigurationprovider.h
+@@ -0,0 +1,29 @@
++// SPDX-License-Identifier: BSD-3-Clause
++
++#pragma once
++
++#include "shortcutconfigurationdraft.h"
++
++#include <functional>
++#include <optional>
++#include <string>
++
++class ShortcutConfigurationProvider
++{
++public:
++    using Draft = ShortcutConfigurationDraft;
++    using Batch = ShortcutApprovalBatch;
++
++    using Completion =
++        std::function<void(std::optional<Batch>)>;
++
++    virtual ~ShortcutConfigurationProvider() = default;
++
++    virtual bool show(
++            const std::string &compositorOwner,
++            const std::string &applicationId,
++            Draft draft,
++            Completion completion) = 0;
++
++    virtual void cancel() = 0;
++};
+--- a/src/shortcutbindrequest.h
++++ b/src/shortcutbindrequest.h
+@@ -7,7 +7,9 @@
+ #include "globalshortcutssession.h"
+ #include "requestobject.h"
+ #include "servicesowner.h"
+-#include "shortcutbatchresolver.h"
++#include "shortcutpreferredresolver.h"
++#include "shortcutconfigurationprovider.h"
++#include "shortcutbatchintegrity.h"
+ #include "shortcutpermissionclient.h"
+ 
+ #include <cstdint>
+@@ -29,7 +31,9 @@
+     using Session = GlobalShortcutsSession;
+     using Entries = ShortcutRequestParser::Entries;
+     using Batch = ShortcutApprovalBatch;
+-    using Resolver = ShortcutBatchResolver;
++    using Resolver = ShortcutPreferredResolver;
++    using Draft = ShortcutConfigurationDraft;
++    using Configuration = ShortcutConfigurationProvider;
+     using Permission = ShortcutPermissionClient;
+ 
+     using Compositor = cutefish::portal::CompositorOwner;
+@@ -72,6 +76,17 @@
+     ShortcutBindRequest &operator=(
+             const ShortcutBindRequest &) = delete;
+ 
++    bool setConfigurationProvider(
++            std::shared_ptr<Configuration> provider)
++    {
++        if (m_started || m_done || !provider ||
++            m_configuration)
++            return false;
++
++        m_configuration = std::move(provider);
++        return true;
++    }
++
+     bool start(Entries entries,
+                const std::string &compositorOwner,
+                const std::string &servicesOwner)
+@@ -129,13 +144,14 @@
+         m_compositorOwner = compositorOwner;
+         m_servicesOwner = servicesOwner;
+ 
++        m_requested = entries;
++
+         const bool queued = m_resolver.start(
+             compositorOwner,
+             std::move(entries),
+-            [weak](Resolver::Status status,
+-                   std::optional<Batch> batch) {
++            [weak](std::optional<Draft> draft) {
+                 if (auto request = weak.lock())
+-                    request->resolved(status, std::move(batch));
++                    request->resolved(std::move(draft));
+             });
+ 
+         if (!queued)
+@@ -165,6 +181,12 @@
+         m_done = true;
+ 
+         m_resolver.cancel();
++
++        if (m_configuring && m_configuration) {
++            m_configuring = false;
++            m_configuration->cancel();
++        }
++
+         m_permission.cancel();
+         m_object.reset();
+ 
+@@ -220,16 +242,73 @@
+                m_session->state().generation() == m_generation;
+     }
+ 
+-    void resolved(Resolver::Status status,
+-                  std::optional<Batch> batch)
++    void resolved(std::optional<Draft> draft)
++    {
++        if (!current() || !draft || !draft->active()) {
++            finish(2);
++            return;
++        }
++
++        if (!Frontend::authorize(
++                    m_bus->bus(), m_call.message().sender()) ||
++            !Compositor::authorize(
++                    m_bus->bus(), m_compositorOwner)) {
++            finish(2);
++            return;
++        }
++
++        if (draft->complete()) {
++            configured(draft->build(), false);
++            return;
++        }
++
++        if (!m_configuration) {
++            finish(2);
++            return;
++        }
++
++        const auto weak = weak_from_this();
++
++        const auto configuration = m_configuration;
++
++        m_configuring = true;
++
++        const bool shown = configuration->show(
++            m_compositorOwner,
++            m_session->appId(),
++            std::move(*draft),
++            [weak](std::optional<Batch> batch) {
++                if (auto request = weak.lock()) {
++                    if (!request->m_configuring ||
++                        request->m_done)
++                        return;
++
++                    request->m_configuring = false;
++                    request->configured(
++                        std::move(batch), true);
++                }
++            });
++
++        if (!shown && m_configuring) {
++            m_configuring = false;
++            finish(2);
++        }
++    }
++
++    void configured(std::optional<Batch> batch,
++                    bool fromDialog)
+     {
+         if (!current()) {
+             finish(2);
+             return;
+         }
+ 
+-        if (status != Resolver::Status::Success ||
+-            !batch || !batch->sealed()) {
++        if (!batch) {
++            finish(fromDialog ? 1 : 2);
++            return;
++        }
++
++        if (!ShortcutBatchIntegrity::matches(m_requested, *batch)) {
+             finish(2);
+             return;
+         }
+@@ -237,7 +316,9 @@
+         if (!Frontend::authorize(
+                     m_bus->bus(), m_call.message().sender()) ||
+             !Compositor::authorize(
+-                    m_bus->bus(), m_compositorOwner)) {
++                    m_bus->bus(), m_compositorOwner) ||
++            !Services::authorize(
++                    m_bus->bus(), m_servicesOwner)) {
+             finish(2);
+             return;
+         }
+@@ -312,9 +393,13 @@
+     Approved m_approved;
+     Finished m_finished;
+ 
++    std::shared_ptr<Configuration> m_configuration;
++    bool m_configuring = false;
++
+     Resolver m_resolver;
+     Permission m_permission;
+     Batch m_batch;
++    Entries m_requested;
+ 
+     std::unique_ptr<Object> m_object;
+ 
+--- a/src/globalshortcutsbindportal.h
++++ b/src/globalshortcutsbindportal.h
+@@ -51,6 +51,12 @@
+     }
+ 
+ protected:
++    virtual std::shared_ptr<ShortcutConfigurationProvider>
++    createConfigurationProvider()
++    {
++        return {};
++    }
++
+     static std::string lookupOwner(
+             Connection *bus, const char *service)
+     {
+@@ -155,6 +161,15 @@
+                 requestFinished(finished);
+             });
+ 
++        auto provider = createConfigurationProvider();
++
++        if (provider &&
++            !request->setConfigurationProvider(
++                std::move(provider))) {
++            call.reply(uint32_t(2), VariantMap{});
++            return;
++        }
++
+         const auto inserted =
+                 m_requests.emplace(handle.path, request);
+ 

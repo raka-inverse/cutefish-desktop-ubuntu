@@ -1,0 +1,65 @@
+--- a/src/accelerators/portal_shortcut_registry.h
++++ b/src/accelerators/portal_shortcut_registry.h
+@@ -102,6 +102,62 @@
+         return false;
+     }
+ 
++    // Caller checks permissions, desktop conflicts and snapshots first.
++    // Compare and commit on the compositor thread without dispatching callbacks.
++    bool replaceSession(const std::string &session,
++                        const std::vector<Binding> &expected,
++                        const std::vector<Binding> &replacement,
++                        std::vector<Binding> &released)
++    {
++        if (session.empty() || session.size() > 512 || expected.empty() ||
++            expected.size() > 8 || expected.size() != replacement.size())
++            return false;
++
++        std::map<std::string, Key> oldKeys;
++        auto staged = m_bindings;
++        for (auto it = staged.begin(); it != staged.end();) {
++            if (it->second.session != session) {
++                ++it;
++                continue;
++            }
++            oldKeys.emplace(it->second.id, it->first);
++            it = staged.erase(it);
++        }
++        if (oldKeys.size() != expected.size())
++            return false;
++
++        for (const auto &b : expected) {
++            auto it = oldKeys.find(b.id);
++            if (b.session != session || it == oldKeys.end() ||
++                it->second != Key{b.keycode, b.modifiers})
++                return false;
++            oldKeys.erase(it);
++        }
++
++        std::map<std::string, Key> newKeys;
++        for (const auto &b : replacement) {
++            const Key key{b.keycode, b.modifiers};
++            if (b.session != session || b.id.empty() || b.id.size() > 256 ||
++                !b.keycode || b.keycode > 767 || (b.modifiers & ~uint32_t(15)) ||
++                !newKeys.emplace(b.id, key).second || !staged.emplace(key, b).second)
++                return false;
++        }
++        for (const auto &b : expected)
++            if (!newKeys.contains(b.id))
++                return false;
++
++        std::vector<Binding> changed;
++        for (const auto &[code, b] : m_active) {
++            if (b.session == session && newKeys.at(b.id) != Key{code, b.modifiers})
++                changed.push_back(b);
++        }
++        m_bindings.swap(staged);
++        for (const auto &b : changed)
++            m_active.erase(b.keycode);
++        released.swap(changed);
++        return true;
++    }
++
+     std::vector<Binding> removeSession(const std::string &session)
+     {
+         std::vector<Binding> released;

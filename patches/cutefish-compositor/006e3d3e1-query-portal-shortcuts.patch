@@ -1,0 +1,49 @@
+--- a/src/accelerators/portal_shortcut_registry.h
++++ b/src/accelerators/portal_shortcut_registry.h
+@@ -102,6 +102,15 @@
+         return false;
+     }
+ 
++    std::vector<Binding> sessionBindings(const std::string &session) const
++    {
++        std::vector<Binding> result;
++        for (const auto &item : m_bindings)
++            if (item.second.session == session)
++                result.push_back(item.second);
++        return result;
++    }
++
+     // Caller checks permissions, desktop conflicts and snapshots first.
+     // Compare and commit on the compositor thread without dispatching callbacks.
+     bool replaceSession(const std::string &session,
+--- a/src/accelerators/accelerator_service.cpp
++++ b/src/accelerators/accelerator_service.cpp
+@@ -426,6 +426,28 @@
+             {"session", "id", "keycode", "modifiers", "snapshot"},
+             {"registered"}});
+ 
++    object.addMethod("QueryPortalShortcuts", "s", "a(suu)",
++        [this](base::dbus::MethodCall &call) {
++            if (!authorizePortalCaller(call.message().sender())) {
++                call.replyError("org.freedesktop.DBus.Error.AccessDenied",
++                                "Unauthorized portal backend");
++                return;
++            }
++            std::string session;
++            if (!call.read(session) || session.empty() || session.size() > 512) {
++                call.replyError("org.freedesktop.DBus.Error.InvalidArgs", "Invalid session");
++                return;
++            }
++            if (!m_controller || !m_portalRegistrationEnabled) {
++                call.replyError("org.freedesktop.DBus.Error.Failed", "Registry unavailable");
++                return;
++            }
++            std::vector<std::tuple<std::string, uint32_t, uint32_t>> rows;
++            for (const auto &b : m_controller->portalShortcuts().sessionBindings(session))
++                rows.emplace_back(b.id, b.keycode, b.modifiers);
++            call.reply(rows);
++        }, base::dbus::ArgumentNames{{"session"}, {"bindings"}});
++
+     object.addMethod("ReplacePortalShortcuts", "sa(suuuus)", "b",
+         [this](base::dbus::MethodCall &call) {
+             if (!authorizePortalCaller(call.message().sender())) {

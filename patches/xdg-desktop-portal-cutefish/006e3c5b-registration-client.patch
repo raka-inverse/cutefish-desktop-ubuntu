@@ -1,0 +1,232 @@
+--- /dev/null
++++ b/src/shortcutregistrationclient.h
+@@ -0,0 +1,229 @@
++// SPDX-License-Identifier: BSD-3-Clause
++
++#pragma once
++
++#include "base/dbus.h"
++#include "shortcutapprovalbatch.h"
++#include "shortcutresolver.h"
++
++#include <chrono>
++#include <cstdint>
++#include <functional>
++#include <memory>
++#include <string>
++#include <utility>
++
++class ShortcutRegistrationClient
++{
++public:
++    using Connection = cutefish::base::dbus::Connection;
++    using Reply = cutefish::base::dbus::Reply;
++    using PendingCall = cutefish::base::dbus::PendingCall;
++    using Item = ShortcutApprovalBatch::Item;
++
++    enum class Result {
++        Registered,
++        Rejected,
++        Failed
++    };
++
++    using Callback = std::function<void(Result)>;
++    using CleanupCallback = std::function<void(bool)>;
++
++    explicit ShortcutRegistrationClient(Connection *bus)
++        : m_bus(bus)
++    {
++    }
++
++    ~ShortcutRegistrationClient()
++    {
++        cancel();
++    }
++
++    ShortcutRegistrationClient(
++            const ShortcutRegistrationClient &) = delete;
++
++    ShortcutRegistrationClient &operator=(
++            const ShortcutRegistrationClient &) = delete;
++
++    static bool validDestination(
++            const std::string &owner,
++            const std::string &session)
++    {
++        return !owner.empty() &&
++               owner.front() == ':' &&
++               owner.size() <= 255 &&
++               ShortcutPresentation::validText(session, 512);
++    }
++
++    static bool validItem(const Item &item)
++    {
++        const auto &entry = item.entry;
++
++        if (!ShortcutPresentation::validText(entry.id, 256))
++            return false;
++
++        if (entry.keycode == 0 || entry.keycode > 767)
++            return false;
++
++        if ((entry.modifiers & ~uint32_t(15)) != 0)
++            return false;
++
++        if (!ShortcutPresentation::validText(
++                entry.keyLabel,
++                ShortcutPresentation::maxLabel))
++            return false;
++
++        return ShortcutPresentation::validText(
++                   item.snapshot, 256) &&
++               item.snapshot.starts_with("v1:");
++    }
++
++    bool registerShortcut(
++            const std::string &owner,
++            const std::string &session,
++            const Item &item,
++            Callback callback)
++    {
++        if (!m_bus || m_busy || !callback ||
++            !validDestination(owner, session) ||
++            !validItem(item))
++            return false;
++
++        auto call = m_bus->newMethodCall(
++                owner,
++                ShortcutResolver::path,
++                ShortcutResolver::interface,
++                "RegisterPortalShortcut");
++
++        call.append(session,
++                    item.entry.id,
++                    item.entry.keycode,
++                    item.entry.modifiers,
++                    item.snapshot);
++
++        return queue(
++            call,
++            [owner, callback = std::move(callback)](
++                    const Reply &reply) {
++                bool registered = false;
++
++                if (reply.isError() ||
++                    reply.message().sender() != owner ||
++                    reply.arguments().size() != 1 ||
++                    !reply.read(registered)) {
++                    callback(Result::Failed);
++                    return;
++                }
++
++                callback(registered
++                    ? Result::Registered
++                    : Result::Rejected);
++            });
++    }
++
++    bool closeSession(
++            const std::string &owner,
++            const std::string &session,
++            CleanupCallback callback)
++    {
++        if (!m_bus || m_busy || !callback ||
++            !validDestination(owner, session))
++            return false;
++
++        auto call = m_bus->newMethodCall(
++                owner,
++                ShortcutResolver::path,
++                ShortcutResolver::interface,
++                "ClosePortalSession");
++
++        call.append(session);
++
++        return queue(
++            call,
++            [owner, callback = std::move(callback)](
++                    const Reply &reply) {
++                callback(!reply.isError() &&
++                         reply.message().sender() == owner &&
++                         reply.arguments().empty());
++            });
++    }
++
++    bool sendCleanup(
++            const std::string &owner,
++            const std::string &session)
++    {
++        if (!m_bus || !validDestination(owner, session))
++            return false;
++
++        auto call = m_bus->newMethodCall(
++                owner,
++                ShortcutResolver::path,
++                ShortcutResolver::interface,
++                "ClosePortalSession");
++
++        call.append(session);
++
++        return m_bus->send(call);
++    }
++
++    void cancel()
++    {
++        ++m_generation;
++        m_busy = false;
++        m_pending.reset();
++    }
++
++    bool busy() const
++    {
++        return m_busy;
++    }
++
++private:
++    bool queue(
++            const cutefish::base::dbus::Message &call,
++            std::function<void(const Reply &)> callback)
++    {
++        m_busy = true;
++
++        const auto generation = ++m_generation;
++        const auto armed = std::make_shared<bool>(false);
++        const std::weak_ptr<bool> alive = m_alive;
++
++        auto pending = m_bus->callAsync(
++            call,
++            [this, alive, armed, generation,
++             callback = std::move(callback)](
++                    const Reply &reply) mutable {
++                if (!*armed || alive.expired() ||
++                    generation != m_generation)
++                    return;
++
++                *armed = false;
++                m_busy = false;
++
++                auto done = std::move(callback);
++                done(reply);
++            },
++            std::chrono::seconds(3));
++
++        if (pending.isNull()) {
++            m_busy = false;
++            return false;
++        }
++
++        m_pending = std::move(pending);
++        *armed = true;
++
++        return true;
++    }
++
++    Connection *m_bus;
++    PendingCall m_pending;
++
++    uint64_t m_generation = 0;
++    bool m_busy = false;
++
++    std::shared_ptr<bool> m_alive =
++            std::make_shared<bool>(true);
++};

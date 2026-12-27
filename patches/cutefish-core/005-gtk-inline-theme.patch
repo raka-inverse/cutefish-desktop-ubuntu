@@ -1,0 +1,56 @@
+--- a/cutefish-services/appearance/gtksettings.cpp
++++ b/cutefish-services/appearance/gtksettings.cpp
+@@ -87,20 +87,41 @@
+             path = target.string();
+     }
+ 
+-    std::vector<std::string> lines;
+-    if (const auto contents = file::read(path))
+-        lines = split(*contents, '\n');
+-    while (!lines.empty() && lines.back().empty())
+-        lines.pop_back();
+-
+-    // GTK drops an @import that follows any rule, so ours has to lead the file. Rewriting an
+-    // unchanged file would make every running GTK client reload its styles.
+-    if (!lines.empty() && lines.front() == importLine)
++    const auto css = file::read(CUTEFISH_GTK_CSS_DIR "/" + gtkDir + ".css");
++    if (!css || css->empty())
+         return;
+-    std::erase(lines, importLine);
+-    lines.insert(lines.begin(), importLine);
+ 
+-    if (!file::writeAtomically(path, join(lines, "\n") + "\n"))
++    const auto old = file::read(path);
++    if (!old && (fs::exists(path, error) || error || fs::is_symlink(path, error)))
++        return;
++
++    const std::string begin = "/* Cutefish managed GTK begin */\n";
++    const std::string end = "/* Cutefish managed GTK end */\n";
++
++    std::string user = old.value_or("");
++    if (user.starts_with(begin)) {
++        const auto pos = user.find(end, begin.size());
++        if (pos == std::string::npos)
++            return;
++        user.erase(0, pos + end.size());
++    }
++
++    if (user.starts_with(importLine + "\n"))
++        user.erase(0, importLine.size() + 1);
++    else if (user == importLine)
++        user.clear();
++
++    // Preserve custom imports and unfamiliar stylesheet layouts.
++    if (user.find("@import") != std::string::npos ||
++            user.find(begin) != std::string::npos)
++        return;
++
++    const auto result = begin + *css + "\n" + end + user;
++
++    if (old && *old == result)
++        return;
++
++    if (!file::writeAtomically(path, result))
+         CF_WARNING(services::log()) << "Cannot write" << path;
+ }
+ 

@@ -1,0 +1,41 @@
+--- a/src/accelerators/portal_shortcut_registry.h
++++ b/src/accelerators/portal_shortcut_registry.h
+@@ -70,6 +70,38 @@
+         return m_active.contains(keycode);
+     }
+ 
++    bool remove(const std::string &session,
++                const std::string &id,
++                Binding *released = nullptr)
++    {
++        if (released)
++            *released = Binding{};
++
++        for (auto it = m_bindings.begin();
++                it != m_bindings.end(); ++it) {
++            const auto &binding = it->second;
++
++            if (binding.session != session || binding.id != id)
++                continue;
++
++            const auto active = m_active.find(binding.keycode);
++
++            if (active != m_active.end() &&
++                active->second.session == session &&
++                active->second.id == id) {
++                if (released)
++                    *released = active->second;
++
++                m_active.erase(active);
++            }
++
++            m_bindings.erase(it);
++            return true;
++        }
++
++        return false;
++    }
++
+     std::vector<Binding> removeSession(const std::string &session)
+     {
+         std::vector<Binding> released;

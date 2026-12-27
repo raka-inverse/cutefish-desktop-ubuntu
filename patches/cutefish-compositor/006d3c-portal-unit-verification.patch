@@ -1,0 +1,44 @@
+--- a/src/accelerators/portal_authorization.h
++++ b/src/accelerators/portal_authorization.h
+@@ -3,8 +3,11 @@
+ #pragma once
+ 
+ #include <systemd/sd-bus.h>
++#include <systemd/sd-login.h>
+ 
+ #include <cstdint>
++#include <cstdlib>
++#include <string_view>
+ #include <memory>
+ #include <string>
+ 
+@@ -51,13 +54,28 @@
+         if (sd_bus_creds_get_pidfd_dup(creds.get(), &pidfd) < 0)
+             return false;
+ 
+-        const bool valid = checkExecutable(pid, pidfd);
++        const bool valid = checkUserUnit(pidfd) && checkExecutable(pid, pidfd);
+ 
+         close(pidfd);
+         return valid;
+     }
+ 
+ private:
++    static bool checkUserUnit(int pidfd)
++    {
++        char *raw = nullptr;
++
++        if (sd_pidfd_get_user_unit(pidfd, &raw) < 0)
++            return false;
++
++        const std::unique_ptr<char, decltype(&std::free)>
++                unit(raw, std::free);
++
++        return unit &&
++               std::string_view(unit.get()) ==
++                   "xdg-desktop-portal-cutefish.service";
++    }
++
+     static bool alive(int fd)
+     {
+         pollfd descriptor{fd, POLLIN, 0};

@@ -1,17 +1,72 @@
-#!/bin/bash
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
+
+export LC_ALL=C
+shopt -s nullglob
+
 cd "$(dirname "$0")/.."
+
 mkdir -p build/src
+
+apply_patch_file() {
+    local src="$1"
+    local patch_file="$2"
+
+    echo "Applying patch: $patch_file"
+
+    patch -d "$src" -p1 \
+        --batch --forward --fuzz=0 \
+        < "$patch_file"
+}
+
+tmp=""
+trap 'if [[ -n "$tmp" ]]; then rm -rf -- "$tmp"; fi' EXIT
+
 for i in $(cat scripts/projects); do
- d=build/src/$i
- test ! -d "$d" || continue
- (cd sources; sha256sum -c "$i.sha256")
- mkdir "$d"
- tar xf sources/$i.tar.gz --strip-components=1 -C "$d"
- cp -a sources/packaging-*/debian/$i/debian "$d/"
- if [ "$i" = cutefish-toolkit ]; then
-  mkdir -p "$d/third_party/skia"
-  tar xf sources/skia.tar.gz --strip-components=1 -C "$d/third_party/skia"
- fi
- if test -f patches/$i.patch; then patch -d "$d" -p1 < patches/$i.patch; fi
+
+    d="build/src/$i"
+
+    echo "========================================"
+    echo "Preparing: $i"
+    echo "========================================"
+
+    if [[ -d "$d" ]]; then
+        echo "Already prepared: $i"
+        continue
+    fi
+
+    (
+        cd sources
+        sha256sum -c "$i.sha256"
+    )
+
+    tmp=$(mktemp -d "build/src/.${i}.XXXXXX")
+
+    tar xf "sources/$i.tar.gz" \
+        --strip-components=1 -C "$tmp"
+
+    cp -a sources/packaging-*/debian/"$i"/debian "$tmp/"
+
+    if [[ "$i" == "cutefish-toolkit" ]]; then
+        mkdir -p "$tmp/third_party/skia"
+
+        tar xf sources/skia.tar.gz \
+            --strip-components=1 \
+            -C "$tmp/third_party/skia"
+    fi
+
+    # Existing single-file patches
+    if [[ -f "patches/$i.patch" ]]; then
+        apply_patch_file "$tmp" "patches/$i.patch"
+    fi
+
+    # Additional patches in deterministic order
+    for patch_file in "patches/$i/"*.patch; do
+        apply_patch_file "$tmp" "$patch_file"
+    done
+
+    mv -T "$tmp" "$d"
+    tmp=""
+
+    echo "Successfully prepared: $i"
 done

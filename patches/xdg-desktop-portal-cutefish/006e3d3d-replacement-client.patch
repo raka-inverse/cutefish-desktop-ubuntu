@@ -1,0 +1,60 @@
+--- a/src/shortcutregistrationclient.h
++++ b/src/shortcutregistrationclient.h
+@@ -11,6 +11,8 @@
+ #include <functional>
+ #include <memory>
+ #include <string>
++#include <tuple>
++#include <vector>
+ #include <utility>
+ 
+ class ShortcutRegistrationClient
+@@ -79,6 +81,48 @@
+                item.snapshot.starts_with("v1:");
+     }
+ 
++    enum class Replacement { Committed, Rejected, Uncertain };
++
++    bool replaceShortcuts(const std::string &owner, const std::string &session,
++                          const ShortcutApprovalBatch &before,
++                          const ShortcutApprovalBatch &after,
++                          std::function<void(Replacement)> callback)
++    {
++        if (!m_bus || m_busy || !callback || !validDestination(owner, session) ||
++            !before.sealed() || !after.sealed() || before.empty() ||
++            before.size() != after.size() ||
++            before.size() > ShortcutPresentation::maxEntries)
++            return false;
++
++        using Row = std::tuple<std::string, uint32_t, uint32_t,
++                               uint32_t, uint32_t, std::string>;
++        std::vector<Row> rows;
++        for (std::size_t i = 0; i < before.size(); ++i) {
++            const auto *a = before.item(i);
++            const auto *b = after.item(i);
++            if (!a || !b || !validItem(*a) || !validItem(*b) ||
++                a->entry.id != b->entry.id ||
++                a->entry.description != b->entry.description)
++                return false;
++            rows.emplace_back(a->entry.id, a->entry.keycode, a->entry.modifiers,
++                              b->entry.keycode, b->entry.modifiers, b->snapshot);
++        }
++
++        auto call = m_bus->newMethodCall(owner, ShortcutResolver::path,
++            ShortcutResolver::interface, "ReplacePortalShortcuts");
++        call.append(session, rows);
++        return queue(call, [owner, callback = std::move(callback)](const Reply &reply) {
++            bool ok = false;
++            // A missing reply does not establish whether commit took place.
++            if (reply.isError() || reply.message().sender() != owner ||
++                reply.arguments().size() != 1 || !reply.read(ok)) {
++                callback(Replacement::Uncertain);
++                return;
++            }
++            callback(ok ? Replacement::Committed : Replacement::Rejected);
++        });
++    }
++
+     bool registerShortcut(
+             const std::string &owner,
+             const std::string &session,

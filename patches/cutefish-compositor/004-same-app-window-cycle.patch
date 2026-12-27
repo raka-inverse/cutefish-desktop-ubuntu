@@ -1,0 +1,87 @@
+--- a/src/wm/window_cycle_controller.h
++++ b/src/wm/window_cycle_controller.h
+@@ -59,6 +59,7 @@
+     ~WindowCycleController();
+ 
+     bool canCycle() const;
++    void cycleSameApp(bool reverse);
+ 
+     void handleCycleWindow(Direction direction);
+ 
+--- a/src/wm/window_cycle_controller.cpp
++++ b/src/wm/window_cycle_controller.cpp
+@@ -56,6 +56,31 @@
+     return true;
+ }
+ 
++void WindowCycleController::cycleSameApp(bool reverse)
++{
++    if (isCycling() || !canCycle())
++        return;
++    Window *active = m_manager->activation()->activeWindow();
++    if (!active)
++        return;
++    auto list = m_mruTracker->buildWindowListForCycling();
++    std::erase_if(list, [&](Window *w) {
++        return w->isHidden() || w->state()->isMinimized()
++                || (w != active && !m_manager->belongsToApplication(w, active));
++    });
++    // MRU changes on each activation. Use a stable ring instead.
++    std::sort(list.begin(), list.end(), [](Window *a, Window *b) {
++        return a->id() < b->id();
++    });
++    auto current = std::find(list.begin(), list.end(), active);
++    if (list.size() < 2 || current == list.end())
++        return;
++    const auto index = static_cast<std::size_t>(current - list.begin());
++    Window *target = list[(index + (reverse ? list.size() - 1 : 1)) % list.size()];
++    m_manager->raise(target);
++    m_manager->activation()->activate(target);
++}
++
+ void WindowCycleController::handleCycleWindow(Direction direction)
+ {
+     if (!canCycle())
+--- a/src/accelerators/accelerator_filter.h
++++ b/src/accelerators/accelerator_filter.h
+@@ -81,6 +81,7 @@
+     const input::XkbTracker *m_xkb = nullptr;
+     // What the accelerator that started the window cycle held besides Shift.
+     uint32_t m_cycleModifiers = 0;
++    bool m_consumedGrave = false;
+     wm::WindowManager *m_windowManager = nullptr;
+     wm::WindowCycleController *m_windowCycle = nullptr;
+     input::EventSink *m_next = nullptr;
+--- a/src/accelerators/accelerator_filter.cpp
++++ b/src/accelerators/accelerator_filter.cpp
+@@ -9,6 +9,7 @@
+ #include "accelerators/accelerator_filter.h"
+ 
+ #include <string>
++#include <linux/input-event-codes.h>
+ 
+ #include <xkbcommon/xkbcommon.h>
+ 
+@@ -193,6 +194,22 @@
+         return true;
+     }
+ 
++    // Consume the matching key-up even if Command was released first.
++    if (!pressed && m_consumedGrave && evdevCode == KEY_GRAVE) {
++        m_consumedGrave = false;
++        return true;
++    }
++    if (pressed && evdevCode == KEY_GRAVE && m_windowCycle && !m_windowCycle->isCycling()
++        && shouldProcessAcceleratorNow(accelerator)) {
++        const auto mods = accelerator.modifiers() & ~ShiftDown;
++        const Accelerator tab(XKB_KEY_Tab, KEY_TAB, mods, Accelerator::KeyState::Pressed);
++        if (mods && m_controller->doesAcceleratorMatchAction(tab, AcceleratorAction::CycleForwardMru)) {
++            m_consumedGrave = true;
++            m_windowCycle->cycleSameApp(accelerator.isShiftDown());
++            return true;
++        }
++    }
++
+     // The client saw the cycle's modifiers go down, so it gets their release as well.
+     if (m_windowCycle && m_windowCycle->isCycling()
+         && !m_controller->doesAcceleratorMatchAction(accelerator,

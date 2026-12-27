@@ -1,0 +1,93 @@
+--- a/src/accelerators/accelerator_service.h
++++ b/src/accelerators/accelerator_service.h
+@@ -35,6 +35,10 @@
+ class AcceleratorService
+ {
+ public:
++    void dispatchPortalShortcut(
++            const PortalShortcutRegistry::Binding &binding,
++            bool pressed);
++
+     AcceleratorService(AcceleratorConfiguration *configuration, AcceleratorController *controller,
+                        const input::XkbTracker *xkb);
+     ~AcceleratorService();
+--- a/src/accelerators/accelerator_service.cpp
++++ b/src/accelerators/accelerator_service.cpp
+@@ -8,6 +8,8 @@
+ 
+ #include "accelerators/accelerator_service.h"
+ #include "accelerators/portal_authorization.h"
++#include "accelerators/portal_event_sender.h"
++#include <chrono>
+ 
+ #include <algorithm>
+ 
+@@ -69,6 +71,40 @@
+     return m_configuration->convention() == input::ShortcutConvention::Command ? "command" : "pc";
+ }
+ 
++void AcceleratorService::dispatchPortalShortcut(
++        const PortalShortcutRegistry::Binding &binding,
++        bool pressed)
++{
++    if (!m_object || !m_controller || !m_portalOwner.verified())
++        return;
++
++    auto *connection = m_object->connection();
++
++    if (!connection || !connection->bus())
++        return;
++
++    if (pressed &&
++            (!m_portalRegistrationEnabled ||
++             !m_controller->portalShortcutsAllowed()))
++        return;
++
++    const auto now = std::chrono::steady_clock::now();
++
++    const auto timestamp = std::chrono::duration_cast<
++            std::chrono::milliseconds>(
++                    now.time_since_epoch()).count();
++
++    if (!PortalEventSender::send(
++                connection->bus(),
++                m_portalOwner,
++                binding.session,
++                binding.id,
++                pressed,
++                static_cast<uint64_t>(timestamp))) {
++        CF_WARNING(cfInput) << "Portal shortcut delivery failed";
++    }
++}
++
+ bool AcceleratorService::authorizePortalCaller(
+         const std::string &sender)
+ {
+@@ -283,6 +319,11 @@
+         return false;
+     m_object = std::move(exported);
+ 
++    m_portalDeactivated =
++            [this](const PortalShortcutRegistry::Binding &binding) {
++                dispatchPortalShortcut(binding, false);
++            };
++
+     m_portalOwnerWatch = m_object->connection()->watchName(
+             PortalOwner::serviceName,
+             [this](const std::string &owner) {
+--- a/src/core/compositor_shell.cpp
++++ b/src/core/compositor_shell.cpp
+@@ -509,6 +509,13 @@
+             m_seat.xkbTracker());
+     m_acceleratorService->registerService();
+ 
++    m_acceleratorFilter->onPortalShortcut =
++            [this](const accelerators::PortalShortcutRegistry::Binding &binding,
++                   bool pressed) {
++                if (m_acceleratorService)
++                    m_acceleratorService->dispatchPortalShortcut(binding, pressed);
++            };
++
+     if (!m_options.login) {
+         m_hotCorners = std::make_unique<accelerators::HotCornerController>(
+                 &m_seat, [this](accelerators::AcceleratorAction action) {

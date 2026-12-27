@@ -1,0 +1,110 @@
+#include "nativeglobalshortcutsportal.h"
+#include "ui/application.h"
+#include <memory>
+#include <cstdlib>
+#include <wayland-client.h>
+#include "appchooserportal.h"
+#include "filechooserportal.h"
+#include "inhibitportal.h"
+#include "screencastportal.h"
+#include "settingsportal.h"
+
+#include "base/command_line.h"
+#include "base/dbus.h"
+#include "base/event_loop.h"
+#include "base/logging.h"
+#include "base/paths.h"
+
+#include <csignal>
+
+#include <sys/epoll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+using namespace cutefish;
+
+static int g_signalFds[2] = {-1, -1};
+
+static void onSignal(int)
+{
+    const char byte = 0;
+    (void)!write(g_signalFds[0], &byte, 1);
+}
+
+// A termination signal ends the event loop instead of the process, so the
+// portals and the leak checker of a sanitizer build get their shutdown.
+static void quitOnSignal(base::EventLoop &loop)
+{
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, g_signalFds) != 0)
+        return;
+    loop.watch(g_signalFds[1], EPOLLIN, [&loop](uint32_t) {
+        char byte;
+        (void)!read(g_signalFds[1], &byte, 1);
+        loop.quit();
+    });
+    struct sigaction action = {};
+    action.sa_handler = onSignal;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = SA_RESTART;
+    sigaction(SIGTERM, &action, nullptr);
+    sigaction(SIGINT, &action, nullptr);
+}
+
+int main(int argc, char *argv[])
+{
+
+    base::CommandLineParser parser;
+    parser.setApplicationDescription("Cutefish desktop portal backend");
+    parser.setApplicationVersion(PROJECT_VERSION);
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.process(argc, argv);
+
+    std::unique_ptr<ui::Application> app;
+    std::unique_ptr<base::EventLoop> fallback;
+    // Preserve the existing non-GUI portals when Wayland is unavailable.
+    const char *socket = std::getenv("WAYLAND_SOCKET");
+    const bool inherited = socket && *socket;
+    auto *probe = inherited ? nullptr : wl_display_connect(nullptr);
+    if (inherited || probe) {
+        if (probe)
+            wl_display_disconnect(probe);
+        app = std::make_unique<ui::Application>(argc, argv);
+        app->setApplicationId("org.cutefish.DesktopPortal");
+    } else {
+        fallback = std::make_unique<base::EventLoop>();
+    }
+    auto &loop = app ? app->loop() : *fallback;
+    quitOnSignal(loop);
+    auto *bus = app ? app->sessionBus() : base::dbus::Connection::session(&loop);
+    if (!bus) {
+        CF_CRITICAL(base::LogCategory::defaultCategory()) << "Cannot connect to the session bus";
+        return 1;
+    }
+
+    base::dbus::MatchRule disconnected;
+    disconnected.path = "/org/freedesktop/DBus/Local";
+    disconnected.interface = "org.freedesktop.DBus.Local";
+    disconnected.member = "Disconnected";
+    const base::dbus::Match quitOnDisconnect =
+            bus->subscribe(disconnected, [&loop](const base::dbus::Message &) { loop.quit(); });
+
+
+    std::unique_ptr<ShortcutRecordingRuntime> recording;
+    std::unique_ptr<NativeGlobalShortcutsPortal> shortcuts;
+    if (app) {
+        recording = std::make_unique<ShortcutRecordingRuntime>();
+        shortcuts = std::make_unique<NativeGlobalShortcutsPortal>(bus, loop, *recording);
+        if (!shortcuts->startEvents() || !shortcuts->publish()) {
+            CF_CRITICAL(base::LogCategory::defaultCategory()) << "Cannot export GlobalShortcuts";
+            return 1;
+        }
+    }
+
+    if (!bus->requestName("org.freedesktop.impl.portal.desktop.cutefish")) {
+        CF_CRITICAL(base::LogCategory::defaultCategory()) << "Cannot own the Cutefish portal service";
+        return 1;
+    }
+
+    return app ? app->run() : loop.run();
+}

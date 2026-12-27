@@ -1,0 +1,69 @@
+--- a/src/shortcutconfigurationcontroller.h
++++ b/src/shortcutconfigurationcontroller.h
+@@ -64,6 +64,25 @@
+         return true;
+     }
+ 
++    bool beginPrepared(const std::string &owner,
++                       Draft draft)
++    {
++        if (m_draft.active() ||
++            m_busy ||
++            !draft.active() ||
++            draft.size() == 0 ||
++            draft.size() > ShortcutPresentation::maxEntries ||
++            owner.empty() ||
++            owner.front() != ':')
++            return false;
++
++        m_draft = std::move(draft);
++        m_owner = owner;
++        ++m_generation;
++
++        return true;
++    }
++
+     bool validate(std::size_t index,
+                   uint32_t keycode,
+                   uint32_t modifiers,
+--- a/src/shortcutconfigurationdialog.h
++++ b/src/shortcutconfigurationdialog.h
+@@ -77,6 +77,27 @@
+               EndRecording endRecording,
+               Completion completion)
+     {
++        Draft draft;
++
++        if (!draft.begin(std::move(entries)))
++            return false;
++
++        return showPrepared(
++            owner,
++            applicationName,
++            std::move(draft),
++            std::move(beginRecording),
++            std::move(endRecording),
++            std::move(completion));
++    }
++
++    bool showPrepared(const std::string &owner,
++              const std::string &applicationName,
++              Draft draft,
++              BeginRecording beginRecording,
++              EndRecording endRecording,
++              Completion completion)
++    {
+         using namespace cutefish::ui;
+         using cutefish::i18n::tr;
+ 
+@@ -89,8 +110,8 @@
+                 applicationName, 255))
+             return false;
+ 
+-        if (!m_controller.begin(
+-                    owner, std::move(entries)))
++        if (!m_controller.beginPrepared(
++                    owner, std::move(draft)))
+             return false;
+ 
+         m_beginRecording = std::move(beginRecording);

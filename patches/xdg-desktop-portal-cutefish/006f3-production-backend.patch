@@ -1,0 +1,95 @@
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -1,3 +1,8 @@
++#include "nativeglobalshortcutsportal.h"
++#include "ui/application.h"
++#include <memory>
++#include <cstdlib>
++#include <wayland-client.h>
+ #include "appchooserportal.h"
+ #include "filechooserportal.h"
+ #include "inhibitportal.h"
+@@ -47,8 +52,6 @@
+ 
+ int main(int argc, char *argv[])
+ {
+-    base::EventLoop loop;
+-    quitOnSignal(loop);
+ 
+     base::CommandLineParser parser;
+     parser.setApplicationDescription("Cutefish desktop portal backend");
+@@ -57,7 +60,23 @@
+     parser.addVersionOption();
+     parser.process(argc, argv);
+ 
+-    base::dbus::Connection *bus = base::dbus::Connection::session(&loop);
++    std::unique_ptr<ui::Application> app;
++    std::unique_ptr<base::EventLoop> fallback;
++    // Preserve the existing non-GUI portals when Wayland is unavailable.
++    const char *socket = std::getenv("WAYLAND_SOCKET");
++    const bool inherited = socket && *socket;
++    auto *probe = inherited ? nullptr : wl_display_connect(nullptr);
++    if (inherited || probe) {
++        if (probe)
++            wl_display_disconnect(probe);
++        app = std::make_unique<ui::Application>(argc, argv);
++        app->setApplicationId("org.cutefish.DesktopPortal");
++    } else {
++        fallback = std::make_unique<base::EventLoop>();
++    }
++    auto &loop = app ? app->loop() : *fallback;
++    quitOnSignal(loop);
++    auto *bus = app ? app->sessionBus() : base::dbus::Connection::session(&loop);
+     if (!bus) {
+         CF_CRITICAL(base::LogCategory::defaultCategory()) << "Cannot connect to the session bus";
+         return 1;
+@@ -81,10 +100,21 @@
+         return 1;
+     }
+ 
++    std::unique_ptr<ShortcutRecordingRuntime> recording;
++    std::unique_ptr<NativeGlobalShortcutsPortal> shortcuts;
++    if (app) {
++        recording = std::make_unique<ShortcutRecordingRuntime>();
++        shortcuts = std::make_unique<NativeGlobalShortcutsPortal>(bus, loop, *recording);
++        if (!shortcuts->startEvents() || !shortcuts->publish()) {
++            CF_CRITICAL(base::LogCategory::defaultCategory()) << "Cannot export GlobalShortcuts";
++            return 1;
++        }
++    }
++
+     if (!bus->requestName("org.freedesktop.impl.portal.desktop.cutefish")) {
+         CF_CRITICAL(base::LogCategory::defaultCategory()) << "Cannot own the Cutefish portal service";
+         return 1;
+     }
+ 
+-    return loop.run();
++    return app ? app->run() : loop.run();
+ }
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -68,7 +68,7 @@
+     PRIVATE PkgConfig::PipeWire PkgConfig::WaylandClient PkgConfig::Gbm PkgConfig::Libdrm)
+ 
+ add_executable(xdg-desktop-portal-cutefish src/main.cpp)
+-target_link_libraries(xdg-desktop-portal-cutefish PRIVATE portal-core)
++target_link_libraries(xdg-desktop-portal-cutefish PRIVATE portal-core Cutefish::Toolkit PkgConfig::WaylandClient)
+ target_compile_definitions(xdg-desktop-portal-cutefish PRIVATE
+     PROJECT_VERSION="${PROJECT_VERSION}"
+ )
+--- a/data/cutefish.portal
++++ b/data/cutefish.portal
+@@ -1,4 +1,4 @@
+ [portal]
+ DBusName=org.freedesktop.impl.portal.desktop.cutefish
+-Interfaces=org.freedesktop.impl.portal.Settings;org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.AppChooser;org.freedesktop.impl.portal.Inhibit;org.freedesktop.impl.portal.ScreenCast;
++Interfaces=org.freedesktop.impl.portal.Settings;org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.AppChooser;org.freedesktop.impl.portal.Inhibit;org.freedesktop.impl.portal.ScreenCast;org.freedesktop.impl.portal.GlobalShortcuts;
+ UseIn=Cutefish;
+--- a/data/cutefish-portals.conf
++++ b/data/cutefish-portals.conf
+@@ -5,4 +5,5 @@
+ org.freedesktop.impl.portal.AppChooser=cutefish;
+ org.freedesktop.impl.portal.Inhibit=cutefish;
+ org.freedesktop.impl.portal.ScreenCast=cutefish;
++org.freedesktop.impl.portal.GlobalShortcuts=cutefish;
+ org.freedesktop.impl.portal.Secret=gnome-keyring;

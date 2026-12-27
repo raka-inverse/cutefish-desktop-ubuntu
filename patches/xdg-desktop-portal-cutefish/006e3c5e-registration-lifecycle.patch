@@ -1,0 +1,41 @@
+--- a/src/globalshortcutsbindportal.h
++++ b/src/globalshortcutsbindportal.h
+@@ -115,7 +115,8 @@
+         if (!session ||
+             session->state().state() !=
+                 GlobalShortcutState::State::Created ||
+-            hasPendingRequest(session)) {
++            hasPendingRequest(session) ||
++            registrationPending(sessionHandle.path)) {
+             call.reply(uint32_t(2), VariantMap{});
+             return;
+         }
+@@ -179,6 +180,16 @@
+         request->finish(2);
+     }
+ 
++    virtual void bindingRequestFinished(Request *)
++    {
++    }
++
++    virtual bool registrationPending(
++            const std::string &) const
++    {
++        return false;
++    }
++
+     virtual void releaseBindings(Session &)
+     {
+     }
+@@ -216,8 +227,10 @@
+         const auto it = m_requests.find(request->path());
+ 
+         if (it != m_requests.end() &&
+-            it->second.get() == request)
++            it->second.get() == request) {
++            bindingRequestFinished(request);
+             m_requests.erase(it);
++        }
+     }
+ 
+     void sessionClosed(Session &session)

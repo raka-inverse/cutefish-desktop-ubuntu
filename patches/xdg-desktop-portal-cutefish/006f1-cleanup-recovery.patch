@@ -1,0 +1,37 @@
+--- a/src/globalshortcutsregistrationportal.h
++++ b/src/globalshortcutsregistrationportal.h
+@@ -197,6 +197,7 @@
+     struct Cleanup {
+         std::string owner;
+         std::shared_ptr<Client> client;
++        NameWatch gone;
+     };
+ 
+     void transactionFinished(
+@@ -276,10 +277,25 @@
+ 
+         auto client = std::make_shared<Client>(m_bus);
+ 
+-        m_cleanup.emplace(path, Cleanup{owner, client});
++        m_cleanup.emplace(path, Cleanup{owner, client, {}});
+ 
+         const std::weak_ptr<bool> alive = m_alive;
+         const std::weak_ptr<Client> weak = client;
++        // Only the disappearance of the unique connection proves that
++        // no bindings can remain on that compositor after a failed close.
++        auto gone = watchRequester(m_bus, owner, [this, alive, weak, path] {
++            if (alive.expired())
++                return;
++            later(m_alive, [this, weak, path] {
++                const auto client = weak.lock();
++                const auto it = m_cleanup.find(path);
++                if (client && it != m_cleanup.end() && it->second.client == client) {
++                    client->cancel();
++                    m_cleanup.erase(it);
++                }
++            });
++        });
++        m_cleanup.at(path).gone = std::move(gone);
+ 
+         const bool queued = client->closeSession(
+             owner,

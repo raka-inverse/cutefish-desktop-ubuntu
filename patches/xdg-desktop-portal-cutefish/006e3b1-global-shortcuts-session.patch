@@ -1,0 +1,164 @@
+--- /dev/null
++++ b/src/globalshortcutssession.h
+@@ -0,0 +1,161 @@
++// SPDX-License-Identifier: BSD-3-Clause
++
++#pragma once
++
++#include "base/dbus.h"
++#include "globalshortcutstate.h"
++#include "shortcutapprovalbatch.h"
++#include "requestobject.h"
++
++#include <cstdint>
++#include <functional>
++#include <memory>
++#include <string>
++#include <utility>
++
++class GlobalShortcutsSession
++{
++public:
++    using Connection = cutefish::base::dbus::Connection;
++    using MethodCall = cutefish::base::dbus::MethodCall;
++    using Object = cutefish::base::dbus::Object;
++    using NameWatch = cutefish::base::dbus::NameWatch;
++    using Cleanup = std::function<void(GlobalShortcutsSession *)>;
++
++    GlobalShortcutsSession(
++            Connection *bus,
++            std::string owner,
++            std::string appId,
++            std::string path,
++            Cleanup cleanup)
++        : m_bus(bus)
++        , m_owner(std::move(owner))
++        , m_state(m_owner, std::move(appId), std::move(path))
++        , m_cleanup(std::move(cleanup))
++    {
++    }
++
++    GlobalShortcutsSession(
++            const GlobalShortcutsSession &) = delete;
++
++    GlobalShortcutsSession &operator=(
++            const GlobalShortcutsSession &) = delete;
++
++    bool exportObject()
++    {
++        if (!m_bus || m_object || !m_cleanup ||
++            m_owner.empty() || m_owner.front() != ':' ||
++            m_state.appId().empty() ||
++            !m_state.belongsTo(m_owner))
++            return false;
++
++        if (!m_state.path().starts_with(
++                "/org/freedesktop/portal/desktop/session/"))
++            return false;
++
++        auto object = std::make_unique<Object>(
++                m_bus,
++                m_state.path(),
++                "org.freedesktop.impl.portal.Session");
++
++        object->addProperty("version", [] {
++            return uint32_t(1);
++        });
++
++        object->addMethod("Close", "", "",
++            [this](MethodCall &call) {
++                if (call.message().sender() != m_owner) {
++                    call.replyError(
++                        "org.freedesktop.DBus.Error.AccessDenied",
++                        "Only the session owner may close this session");
++                    return;
++                }
++
++                call.reply();
++                close();
++            });
++
++        if (!object->publish())
++            return false;
++
++        m_object = std::move(object);
++
++        m_ownerWatch = watchRequester(
++                m_bus, m_owner, [this] {
++                    close();
++                });
++
++        return true;
++    }
++
++    bool close()
++    {
++        if (!m_state.close())
++            return false;
++
++        // The manager schedules destruction after this callback.
++        if (m_cleanup)
++            m_cleanup(this);
++
++        return true;
++    }
++
++    bool belongsTo(const std::string &sender) const
++    {
++        return m_state.belongsTo(sender);
++    }
++
++    const std::string &owner() const
++    {
++        return m_owner;
++    }
++
++    const std::string &path() const
++    {
++        return m_state.path();
++    }
++
++    const std::string &appId() const
++    {
++        return m_state.appId();
++    }
++
++    GlobalShortcutState &state()
++    {
++        return m_state;
++    }
++
++    const GlobalShortcutState &state() const
++    {
++        return m_state;
++    }
++
++    const ShortcutApprovalBatch &bindings() const
++    {
++        return m_bindings;
++    }
++
++    bool commitBindings(
++            uint64_t generation,
++            ShortcutApprovalBatch batch)
++    {
++        if (!batch.sealed() || batch.empty())
++            return false;
++
++        if (!m_state.registrationResult(generation, true))
++            return false;
++
++        m_bindings = std::move(batch);
++        return true;
++    }
++
++private:
++    Connection *m_bus;
++    std::string m_owner;
++    GlobalShortcutState m_state;
++    Cleanup m_cleanup;
++    ShortcutApprovalBatch m_bindings;
++
++    std::unique_ptr<Object> m_object;
++    NameWatch m_ownerWatch;
++};

@@ -1,0 +1,151 @@
+--- a/src/accelerators/accelerator_service.h
++++ b/src/accelerators/accelerator_service.h
+@@ -112,7 +112,8 @@
+     void setPreventOwner(const std::string &owner);
+     void releasePreventOwner(const std::string &owner);
+     bool authorizePortalCaller(const std::string &sender);
+-    std::string describePortalShortcut(uint32_t keycode, uint32_t modifiers) const;
++    std::string describePortalShortcut(uint32_t keycode, uint32_t modifiers,
++                                       std::string &snapshot) const;
+ 
+     AcceleratorConfiguration *m_configuration = nullptr;
+     AcceleratorController *m_controller = nullptr;
+--- a/src/accelerators/accelerator_service.cpp
++++ b/src/accelerators/accelerator_service.cpp
+@@ -10,6 +10,7 @@
+ #include "accelerators/portal_authorization.h"
+ #include "accelerators/portal_event_sender.h"
+ #include "accelerators/portal_shortcut_label.h"
++#include "accelerators/portal_shortcut_snapshot.h"
+ #include <chrono>
+ 
+ #include <algorithm>
+@@ -107,8 +108,11 @@
+ }
+ 
+ std::string AcceleratorService::describePortalShortcut(
+-        uint32_t keycode, uint32_t modifiers) const
++        uint32_t keycode, uint32_t modifiers,
++        std::string &snapshot) const
+ {
++    snapshot.clear();
++
+     if (!m_controller || !m_configuration || !m_xkb)
+         return {};
+ 
+@@ -130,10 +134,22 @@
+             ? keysymName(accelerator.keysym())
+             : text;
+ 
+-    return PortalShortcutLabel::format(
++    const bool commandMode = shortcutConvention() == "command";
++
++    const auto label = PortalShortcutLabel::format(
++            accelerator.modifiers(), key, commandMode);
++
++    snapshot = PortalShortcutSnapshot::create(
++            keycode,
+             accelerator.modifiers(),
+-            key,
+-            shortcutConvention() == "command");
++            accelerator.keysym(),
++            commandMode,
++            label);
++
++    if (snapshot.empty())
++        return {};
++
++    return label;
+ }
+ 
+ bool AcceleratorService::authorizePortalCaller(
+@@ -230,7 +246,7 @@
+     object.addMethod("performAction",
+                      [this](const std::string &action) { return performAction(action); },
+                      base::dbus::ArgumentNames{{"action"}, {"result"}});
+-    object.addMethod("DescribePortalShortcut", "uu", "s",
++    object.addMethod("DescribePortalShortcut", "uu", "ss",
+         [this](base::dbus::MethodCall &call) {
+             uint32_t keycode = 0;
+             uint32_t modifiers = 0;
+@@ -248,24 +264,30 @@
+             }
+ 
+             if (!m_controller->portalShortcutsAllowed()) {
+-                call.reply(std::string{});
++                call.reply(std::string{}, std::string{});
+                 return;
+             }
+ 
+-            call.reply(describePortalShortcut(keycode, modifiers));
++            std::string snapshot;
++            const auto label = describePortalShortcut(
++                    keycode, modifiers, snapshot);
++
++            call.reply(label, snapshot);
+         },
+         base::dbus::ArgumentNames{
+             {"keycode", "modifiers"},
+-            {"label"}});
++            {"label", "snapshot"}});
+ 
+-    object.addMethod("RegisterPortalShortcut", "ssuu", "b",
++    object.addMethod("RegisterPortalShortcut", "ssuus", "b",
+         [this](base::dbus::MethodCall &call) {
+             std::string session;
+             std::string id;
++            std::string approvedSnapshot;
+             uint32_t keycode = 0;
+             uint32_t modifiers = 0;
+ 
+-            if (!call.read(session, id, keycode, modifiers)) {
++            if (!call.read(session, id, keycode,
++                           modifiers, approvedSnapshot)) {
+                 call.replyError("org.freedesktop.DBus.Error.InvalidArgs",
+                                 "Invalid shortcut arguments");
+                 return;
+@@ -285,19 +307,20 @@
+ 
+             if (session.empty() || session.size() > 512 ||
+                 id.empty() || id.size() > 256 ||
+-                keycode == 0 || keycode > 767 ||
+-                (modifiers & ~kCustomizationModifierMask) != 0) {
++                approvedSnapshot.empty() ||
++                approvedSnapshot.size() > 256) {
+                 call.reply(false);
+                 return;
+             }
+ 
+-            const auto accelerator = resolve(keycode, 0, modifiers);
++            std::string currentSnapshot;
++
++            const auto label = describePortalShortcut(
++                    keycode, modifiers, currentSnapshot);
+ 
+-            if (accelerator.keyState() != Accelerator::KeyState::Pressed ||
+-                accelerator.keysym() == 0 ||
+-                accelerator.isAltGrDown() ||
+-                validateAccelerator(accelerator).has_value() ||
+-                m_controller->hasDesktopShortcut(accelerator)) {
++            if (label.empty() ||
++                !PortalShortcutSnapshot::matches(
++                        approvedSnapshot, currentSnapshot)) {
+                 call.reply(false);
+                 return;
+             }
+@@ -305,13 +328,13 @@
+             auto &registry = m_controller->portalShortcuts();
+ 
+             const bool added = registry.add({
+-                session, id, keycode, accelerator.modifiers()
++                session, id, keycode, modifiers
+             });
+ 
+             call.reply(added);
+         },
+         base::dbus::ArgumentNames{
+-            {"session", "id", "keycode", "modifiers"},
++            {"session", "id", "keycode", "modifiers", "snapshot"},
+             {"registered"}});
+ 
+     object.addMethod("UnregisterPortalShortcut", "ss", "b",

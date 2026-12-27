@@ -1,0 +1,220 @@
+--- /dev/null
++++ b/cutefish-services/permissions/portal_authorization.h
+@@ -0,0 +1,115 @@
++// SPDX-License-Identifier: BSD-3-Clause
++
++#pragma once
++
++#include <systemd/sd-bus.h>
++#include <systemd/sd-login.h>
++
++#include <cstdint>
++#include <cstdlib>
++#include <string_view>
++#include <memory>
++#include <string>
++
++#include <poll.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++namespace cutefish::accelerators {
++
++class PortalAuthorization
++{
++public:
++    static constexpr const char *executable =
++            "/usr/libexec/xdg-desktop-portal-cutefish";
++
++    static bool verifyIdentity(sd_bus *bus, const std::string &sender)
++    {
++        if (!bus || sender.empty() || sender.front() != ':')
++            return false;
++
++        sd_bus_creds *raw = nullptr;
++
++        const uint64_t mask =
++                SD_BUS_CREDS_PID |
++                SD_BUS_CREDS_EUID |
++                SD_BUS_CREDS_PIDFD;
++
++        if (sd_bus_get_name_creds(bus, sender.c_str(), mask, &raw) < 0)
++            return false;
++
++        const std::unique_ptr<sd_bus_creds,
++                decltype(&sd_bus_creds_unref)> creds(
++                        raw, sd_bus_creds_unref);
++
++        pid_t pid = 0;
++        uid_t uid = 0;
++        int pidfd = -1;
++
++        if (sd_bus_creds_get_pid(creds.get(), &pid) < 0 ||
++            sd_bus_creds_get_euid(creds.get(), &uid) < 0 ||
++            pid <= 0 || uid != getuid())
++            return false;
++
++        if (sd_bus_creds_get_pidfd_dup(creds.get(), &pidfd) < 0)
++            return false;
++
++        const bool valid = checkUserUnit(pidfd) && checkExecutable(pid, pidfd);
++
++        close(pidfd);
++        return valid;
++    }
++
++private:
++    static bool checkUserUnit(int pidfd)
++    {
++        char *raw = nullptr;
++
++        if (sd_pidfd_get_user_unit(pidfd, &raw) < 0)
++            return false;
++
++        const std::unique_ptr<char, decltype(&std::free)>
++                unit(raw, std::free);
++
++        return unit &&
++               std::string_view(unit.get()) ==
++                   "xdg-desktop-portal-cutefish.service";
++    }
++
++    static bool alive(int fd)
++    {
++        pollfd descriptor{fd, POLLIN, 0};
++        return poll(&descriptor, 1, 0) == 0;
++    }
++
++    static bool checkExecutable(pid_t pid, int pidfd)
++    {
++        if (!alive(pidfd))
++            return false;
++
++        struct stat expected{};
++        struct stat actual{};
++
++        if (stat(executable, &expected) != 0)
++            return false;
++
++        if (!S_ISREG(expected.st_mode) ||
++            expected.st_uid != 0 ||
++            (expected.st_mode & (S_IWGRP | S_IWOTH)))
++            return false;
++
++        const std::string process =
++                "/proc/" + std::to_string(pid) + "/exe";
++
++        if (stat(process.c_str(), &actual) != 0)
++            return false;
++
++        if (expected.st_dev != actual.st_dev ||
++            expected.st_ino != actual.st_ino)
++            return false;
++
++        return alive(pidfd);
++    }
++};
++
++} // namespace cutefish::accelerators
+--- a/cutefish-services/permissions/permissionmanager.h
++++ b/cutefish-services/permissions/permissionmanager.h
+@@ -35,5 +35,8 @@
+ 
+     cutefish::base::dbus::Connection *m_session;
+     std::unique_ptr<cutefish::base::dbus::Object> m_object;
++
++    std::string m_shortcutsPortalOwner;
++    cutefish::base::dbus::NameWatch m_shortcutsPortalWatch;
+     std::map<std::string, std::unique_ptr<PermissionPrompt>> m_prompts;
+ };
+--- a/cutefish-services/permissions/permissionmanager.cpp
++++ b/cutefish-services/permissions/permissionmanager.cpp
+@@ -1,4 +1,5 @@
+ #include "permissionmanager.h"
++#include "portal_authorization.h"
+ #include "permissionprompt.h"
+ 
+ #include "base/event_loop.h"
+@@ -21,6 +22,12 @@
+ {
+     if (!m_session)
+         return false;
++
++    m_shortcutsPortalWatch = m_session->watchName(
++            "org.freedesktop.impl.portal.desktop.cutefish",
++            [this](const std::string &owner) {
++                m_shortcutsPortalOwner = owner;
++            });
+     m_object = std::make_unique<dbus::Object>(m_session, "/org/cutefish/Services/Permissions",
+                                               "org.cutefish.Services.Permissions");
+     m_object->addMethod("Prompt", "ssssa{sv}", "ua{sv}",
+@@ -53,6 +60,26 @@
+         call.replyError("org.freedesktop.DBus.Error.InvalidArgs", "Unexpected arguments");
+         return;
+     }
++    if (kind == "global-shortcuts") {
++        const std::string sender = call.message().sender();
++
++        if (sender.empty() ||
++            sender != m_shortcutsPortalOwner ||
++            !cutefish::accelerators::PortalAuthorization::verifyIdentity(
++                    m_session->bus(), sender) ||
++            sender != m_shortcutsPortalOwner) {
++            call.replyError("org.freedesktop.DBus.Error.AccessDenied",
++                            "Unauthorized global shortcuts portal");
++            return;
++        }
++
++        if (appId.empty() || appId.size() > 255) {
++            call.replyError("org.freedesktop.DBus.Error.InvalidArgs",
++                            "Invalid application identity");
++            return;
++        }
++    }
++
+     if (token.empty() || m_prompts.contains(token)) {
+         call.replyError("org.freedesktop.DBus.Error.InvalidArgs", "Prompt token is empty or in use");
+         return;
+--- a/tests/permissions/CMakeLists.txt
++++ b/tests/permissions/CMakeLists.txt
+@@ -1,5 +1,7 @@
+ cmake_minimum_required(VERSION 3.22)
+ project(permission_prompt_test LANGUAGES CXX)
++find_package(PkgConfig REQUIRED)
++pkg_check_modules(PermissionSystemd REQUIRED IMPORTED_TARGET libsystemd)
+ set(CMAKE_CXX_STANDARD 20)
+ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ find_package(CutefishToolkit REQUIRED)
+@@ -12,5 +14,6 @@
+     ${PERMISSIONS_DIR}/permissionprompt.cpp)
+ target_include_directories(permission_prompt_test PRIVATE ${PERMISSIONS_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/..)
+ target_link_libraries(permission_prompt_test PRIVATE Cutefish::Toolkit GTest::gtest_main)
++target_link_libraries(permission_prompt_test PRIVATE PkgConfig::PermissionSystemd)
+ enable_testing()
+ add_test(NAME permission_prompt_test COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:permission_prompt_test>)
+--- a/tests/permissions/permission_prompt_test.cpp
++++ b/tests/permissions/permission_prompt_test.cpp
+@@ -288,3 +288,23 @@
+     EXPECT_EQ(ui::TestInput::moveRequests(window), 1);
+     ui::TestInput::release(window, {30, 30});
+ }
++
++TEST_F(PermissionPromptTest, RejectsUnauthorizedGlobalShortcutCaller)
++{
++    std::optional<Answer> answer;
++
++    dbus::VariantMap options{
++        {"shortcut_summary",
++         dbus::Variant(std::string("Push to Talk - Ctrl + Space"))}
++    };
++
++    prompt("unauthorized-shortcut", "global-shortcuts",
++           options, answer);
++
++    ASSERT_TRUE(answered(answer));
++    EXPECT_TRUE(answer->error);
++    EXPECT_EQ(answer->errorName,
++              "org.freedesktop.DBus.Error.AccessDenied");
++
++    EXPECT_EQ(manager->prompt("unauthorized-shortcut"), nullptr);
++}

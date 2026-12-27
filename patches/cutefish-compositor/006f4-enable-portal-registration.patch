@@ -1,0 +1,11 @@
+--- a/src/accelerators/accelerator_service.h
++++ b/src/accelerators/accelerator_service.h
+@@ -128,7 +128,7 @@
+     base::dbus::NameWatch m_portalOwnerWatch;
+ 
+     // Enabled only after portal permission and event delivery are wired.
+-    bool m_portalRegistrationEnabled = false;
++    bool m_portalRegistrationEnabled = true;
+ 
+     std::function<void(const PortalShortcutRegistry::Binding &)>
+             m_portalDeactivated;

@@ -1,0 +1,59 @@
+--- a/src/shortcutregistrationclient.h
++++ b/src/shortcutregistrationclient.h
+@@ -83,6 +83,56 @@
+ 
+     enum class Replacement { Committed, Rejected, Uncertain };
+ 
++    enum class Observed { Before, After, Both, Diverged, Unknown };
++    using ObservedRows = std::vector<std::tuple<std::string, uint32_t, uint32_t>>;
++
++    static bool matchesBindings(const ShortcutApprovalBatch &batch,
++                                const ObservedRows &rows)
++    {
++        if (!batch.sealed() || batch.empty() || batch.size() != rows.size())
++            return false;
++        for (std::size_t i = 0; i < batch.size(); ++i) {
++            const auto *item = batch.item(i);
++            if (!item || !validItem(*item))
++                return false;
++            const auto &e = item->entry;
++            bool found = false;
++            for (const auto &[id, code, mask] : rows)
++                if (e.id == id && e.keycode == code && e.modifiers == mask)
++                    found = true;
++            if (!found)
++                return false;
++        }
++        return true;
++    }
++
++    bool queryReplacement(const std::string &owner, const std::string &session,
++                          const ShortcutApprovalBatch &before,
++                          const ShortcutApprovalBatch &after,
++                          std::function<void(Observed)> callback)
++    {
++        if (!m_bus || m_busy || !callback || !validDestination(owner, session) ||
++            !before.sealed() || !after.sealed() || before.empty() ||
++            before.size() != after.size())
++            return false;
++        auto call = m_bus->newMethodCall(owner, ShortcutResolver::path,
++            ShortcutResolver::interface, "QueryPortalShortcuts");
++        call.append(session);
++        return queue(call, [owner, before, after, callback = std::move(callback)](const Reply &reply) {
++            ObservedRows rows;
++            if (reply.isError() || reply.message().sender() != owner ||
++                reply.arguments().size() != 1 || !reply.read(rows) ||
++                rows.size() > ShortcutPresentation::maxEntries) {
++                callback(Observed::Unknown);
++                return;
++            }
++            const bool old = matchesBindings(before, rows);
++            const bool current = matchesBindings(after, rows);
++            callback(old ? (current ? Observed::Both : Observed::Before)
++                         : (current ? Observed::After : Observed::Diverged));
++        });
++    }
++
+     bool replaceShortcuts(const std::string &owner, const std::string &session,
+                           const ShortcutApprovalBatch &before,
+                           const ShortcutApprovalBatch &after,

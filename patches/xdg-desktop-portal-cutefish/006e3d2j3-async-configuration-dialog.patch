@@ -1,0 +1,265 @@
+--- /dev/null
++++ b/src/shortcutrecordinginterface.h
+@@ -0,0 +1,84 @@
++// SPDX-License-Identifier: BSD-3-Clause
++
++#pragma once
++
++#include "shortcutasyncrecording.h"
++
++#include <functional>
++#include <memory>
++#include <string>
++#include <utility>
++
++class ShortcutRecordingInterface
++{
++public:
++    using Callback = std::function<void(bool)>;
++
++    virtual ~ShortcutRecordingInterface() = default;
++
++    virtual bool start(
++            const std::string &owner,
++            Callback callback) = 0;
++
++    virtual bool stop(Callback callback) = 0;
++
++    virtual void cancel() = 0;
++};
++
++class ShortcutRecordingRuntime
++{
++public:
++    ShortcutRecordingRuntime()
++        : m_pool(1)
++    {
++    }
++
++    ShortcutRecordingRuntime(
++        const ShortcutRecordingRuntime &) = delete;
++
++    ShortcutRecordingRuntime &operator=(
++        const ShortcutRecordingRuntime &) = delete;
++
++private:
++    friend class NativeShortcutRecording;
++
++    cutefish::base::ThreadPool m_pool;
++};
++
++class NativeShortcutRecording final
++    : public ShortcutRecordingInterface
++{
++public:
++    explicit NativeShortcutRecording(
++            ShortcutRecordingRuntime &runtime)
++        : m_recording(runtime.m_pool)
++    {
++    }
++
++    ~NativeShortcutRecording() override
++    {
++        cancel();
++    }
++
++    bool start(
++            const std::string &owner,
++            Callback callback) override
++    {
++        return m_recording.start(
++            owner, std::move(callback));
++    }
++
++    bool stop(Callback callback) override
++    {
++        return m_recording.stop(
++            std::move(callback));
++    }
++
++    void cancel() override
++    {
++        m_recording.cancel();
++    }
++
++private:
++    ShortcutAsyncRecording m_recording;
++};
+--- a/src/shortcutconfigurationdialog.h
++++ b/src/shortcutconfigurationdialog.h
+@@ -2,6 +2,7 @@
+ 
+ #pragma once
+ 
++#include "shortcutrecordinginterface.h"
+ #include "shortcutconfigurationcontroller.h"
+ #include "shortcutconfigurationlist.h"
+ #include "shortcutrecorderview.h"
+@@ -91,6 +92,23 @@
+             std::move(completion));
+     }
+ 
++    bool showPreparedAsync(const std::string &owner,
++                           const std::string &applicationName,
++                           Draft draft,
++                           std::shared_ptr<ShortcutRecordingInterface> recording,
++                           Completion completion)
++    {
++        if (!recording || m_started || m_done)
++            return false;
++        m_async = std::move(recording);
++        m_owner = owner;
++        if (showPrepared(owner, applicationName, std::move(draft),
++                         [] { return false; }, [] {}, std::move(completion)))
++            return true;
++        m_async.reset();
++        return false;
++    }
++
+     bool showPrepared(const std::string &owner,
+               const std::string &applicationName,
+               Draft draft,
+@@ -212,6 +230,10 @@
+                 if (self->m_done)
+                     return;
+ 
++                if (self->m_transition) {
++                    self->cancel();
++                    return;
++                }
+                 self->m_field->cancelRecording();
+ 
+                 self->m_status->setText(
+@@ -225,6 +247,10 @@
+                     !self->m_dialog->window())
+                     return;
+ 
++                if (self->m_transition && !self->m_dialog->window()->isActive()) {
++                    self->cancel();
++                    return;
++                }
+                 if (!self->m_dialog->window()->isActive() &&
+                     self->m_field->recording())
+                     self->m_field->cancelRecording();
+@@ -267,7 +293,7 @@
+     bool busy() const
+     {
+         return active() &&
+-               (m_recording || m_controller.busy());
++               (m_transition || m_recording || m_controller.busy());
+     }
+ 
+ private:
+@@ -301,12 +327,44 @@
+             !m_controller.draft().entry(index))
+             return;
+ 
++        if (m_async) {
++            m_transition = true;
++            const auto ticket = ++m_ticket;
++            m_timer.start(std::chrono::seconds(5));
++            m_status->setText(tr("Preparing keyboard recording..."));
++            refresh();
++            const auto weak = weak_from_this();
++            const bool queued = m_async->start(m_owner, [weak, ticket, index](bool ok) {
++                auto self = weak.lock();
++                if (!self || !self->active() || ticket != self->m_ticket ||
++                    !self->m_transition)
++                    return;
++                self->m_timer.stop();
++                self->m_transition = false;
++                if (!ok || !self->m_dialog->window() ||
++                    !self->m_dialog->window()->isActive()) {
++                    self->cancel();
++                    return;
++                }
++                self->beginCapture(index);
++            });
++            if (!queued)
++                cancel();
++            return;
++        }
++
+         if (!m_beginRecording()) {
+             m_status->setText(
+                 tr("Unable to start shortcut recording."));
+             return;
+         }
+ 
++        beginCapture(index);
++    }
++
++    void beginCapture(std::size_t index)
++    {
++        using cutefish::i18n::tr;
+         m_recording = true;
+         m_selected = index;
+ 
+@@ -335,6 +393,14 @@
+         m_timer.stop();
+         m_selected.reset();
+ 
++        if (m_async) {
++            ++m_ticket;
++            m_recording = false;
++            m_transition = false;
++            m_async->cancel();
++            return;
++        }
++
+         if (!m_recording)
+             return;
+ 
+@@ -365,8 +431,41 @@
+             return;
+ 
+         const auto index = *m_selected;
++        if (m_async) {
++            m_timer.stop();
++            m_recording = false;
++            m_selected.reset();
++            m_transition = true;
++            const auto ticket = ++m_ticket;
++            m_timer.start(std::chrono::seconds(5));
++            m_status->setText(tr("Finishing keyboard recording..."));
++            refresh();
++            const auto weak = weak_from_this();
++            const bool queued = m_async->stop([weak, ticket, index, value](bool ok) {
++                auto self = weak.lock();
++                if (!self || !self->active() || ticket != self->m_ticket ||
++                    !self->m_transition)
++                    return;
++                self->m_timer.stop();
++                self->m_transition = false;
++                if (!ok) {
++                    self->cancel();
++                    return;
++                }
++                self->validateCaptured(index, value);
++            });
++            if (!queued)
++                cancel();
++            return;
++        }
+ 
+         stopRecording();
++        validateCaptured(index, value);
++    }
++
++    void validateCaptured(std::size_t index, ShortcutRecorder::Combination value)
++    {
++        using cutefish::i18n::tr;
+ 
+         const auto weak = weak_from_this();
+ 
+@@ -470,6 +569,10 @@
+ 
+     std::optional<std::size_t> m_selected;
+ 
++    std::shared_ptr<ShortcutRecordingInterface> m_async;
++    std::string m_owner;
++    uint64_t m_ticket = 0;
++    bool m_transition = false;
+     bool m_started = false;
+     bool m_done = false;
+     bool m_recording = false;
