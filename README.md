@@ -1,6 +1,6 @@
 # Cutefish Desktop for Ubuntu
 
-An independent community port of [Cutefish Desktop](https://cutefish.org/) for **Ubuntu 26.04 on AMD64**, maintained by [Raka Wijaya (@raka-inverse)](https://github.com/raka-inverse).
+An independent community port of [Cutefish Desktop](https://cutefish.org/) for **Ubuntu 26.04 on AMD64**.
 
 This project builds Cutefish from upstream source, adapts it to Ubuntu, and packages the desktop and its applications as Debian packages. The goal is to make Cutefish practical for everyday use on Ubuntu while keeping local changes easy to review as upstream evolves.
 
@@ -44,7 +44,6 @@ This testing covered an upgrade on one laptop. A clean installation, OBS Studio 
 - **[Cutefish developers and contributors](https://github.com/cutefishos)** created the desktop environment, compositor, toolkit, applications, artwork, and upstream packaging. Their work is the foundation of this port. See the [upstream repositories](https://github.com/orgs/cutefishos/repositories) and [pinned source list](versions.lock) for the individual projects.
 - **[Ubuntu](https://ubuntu.com/) and [Debian](https://www.debian.org/) contributors** provide the distribution, packaging tools, and libraries used to build and run the desktop.
 - **[XDG Desktop Portal contributors](https://github.com/flatpak/xdg-desktop-portal)** provide the portal framework and the public GlobalShortcuts interface used by applications.
-- **[Raka Wijaya (@raka-inverse)](https://github.com/raka-inverse)** maintains the Ubuntu port, directs development, runs the builds, and tests the desktop on physical hardware.
 
 ### AI assistance
 
