@@ -1,0 +1,28 @@
+--- a/src/accelerators/accelerator_service.cpp
++++ b/src/accelerators/accelerator_service.cpp
+@@ -245,7 +245,24 @@
+                                              "Unexpected arguments");
+                              return;
+                          }
+-                         preventProcessingAccelerators(prevent, call.message().sender());
++                         const auto sender = call.message().sender();
++
++                         if (sender.empty() || sender.front() != ':') {
++                             call.replyError(
++                                 "org.freedesktop.DBus.Error.AccessDenied",
++                                 "Invalid shortcut recorder owner");
++                             return;
++                         }
++
++                         if (!m_preventOwner.empty() &&
++                             m_preventOwner != sender) {
++                             call.replyError(
++                                 "org.freedesktop.DBus.Error.AccessDenied",
++                                 "Shortcut recording is owned by another client");
++                             return;
++                         }
++
++                         preventProcessingAccelerators(prevent, sender);
+                          call.reply();
+                      },
+                      base::dbus::ArgumentNames{{"prevent"}, {}});

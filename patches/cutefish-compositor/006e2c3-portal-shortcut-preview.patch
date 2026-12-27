@@ -1,0 +1,92 @@
+--- a/src/accelerators/accelerator_service.h
++++ b/src/accelerators/accelerator_service.h
+@@ -112,6 +112,7 @@
+     void setPreventOwner(const std::string &owner);
+     void releasePreventOwner(const std::string &owner);
+     bool authorizePortalCaller(const std::string &sender);
++    std::string describePortalShortcut(uint32_t keycode, uint32_t modifiers) const;
+ 
+     AcceleratorConfiguration *m_configuration = nullptr;
+     AcceleratorController *m_controller = nullptr;
+--- a/src/accelerators/accelerator_service.cpp
++++ b/src/accelerators/accelerator_service.cpp
+@@ -9,6 +9,7 @@
+ #include "accelerators/accelerator_service.h"
+ #include "accelerators/portal_authorization.h"
+ #include "accelerators/portal_event_sender.h"
++#include "accelerators/portal_shortcut_label.h"
+ #include <chrono>
+ 
+ #include <algorithm>
+@@ -105,6 +106,36 @@
+     }
+ }
+ 
++std::string AcceleratorService::describePortalShortcut(
++        uint32_t keycode, uint32_t modifiers) const
++{
++    if (!m_controller || !m_configuration || !m_xkb)
++        return {};
++
++    if (keycode == 0 || keycode > 767 ||
++        (modifiers & ~kCustomizationModifierMask) != 0)
++        return {};
++
++    const auto accelerator = resolve(keycode, 0, modifiers);
++
++    if (accelerator.keyState() != Accelerator::KeyState::Pressed ||
++        accelerator.keysym() == 0 ||
++        accelerator.isAltGrDown() ||
++        validateAccelerator(accelerator).has_value() ||
++        m_controller->hasDesktopShortcut(accelerator))
++        return {};
++
++    const auto text = keysymText(accelerator.keysym());
++    const auto key = text.empty()
++            ? keysymName(accelerator.keysym())
++            : text;
++
++    return PortalShortcutLabel::format(
++            accelerator.modifiers(),
++            key,
++            shortcutConvention() == "command");
++}
++
+ bool AcceleratorService::authorizePortalCaller(
+         const std::string &sender)
+ {
+@@ -199,6 +230,34 @@
+     object.addMethod("performAction",
+                      [this](const std::string &action) { return performAction(action); },
+                      base::dbus::ArgumentNames{{"action"}, {"result"}});
++    object.addMethod("DescribePortalShortcut", "uu", "s",
++        [this](base::dbus::MethodCall &call) {
++            uint32_t keycode = 0;
++            uint32_t modifiers = 0;
++
++            if (!call.read(keycode, modifiers)) {
++                call.replyError("org.freedesktop.DBus.Error.InvalidArgs",
++                                "Invalid shortcut arguments");
++                return;
++            }
++
++            if (!authorizePortalCaller(call.message().sender())) {
++                call.replyError("org.freedesktop.DBus.Error.AccessDenied",
++                                "Unauthorized portal backend");
++                return;
++            }
++
++            if (!m_controller->portalShortcutsAllowed()) {
++                call.reply(std::string{});
++                return;
++            }
++
++            call.reply(describePortalShortcut(keycode, modifiers));
++        },
++        base::dbus::ArgumentNames{
++            {"keycode", "modifiers"},
++            {"label"}});
++
+     object.addMethod("RegisterPortalShortcut", "ssuu", "b",
+         [this](base::dbus::MethodCall &call) {
+             std::string session;

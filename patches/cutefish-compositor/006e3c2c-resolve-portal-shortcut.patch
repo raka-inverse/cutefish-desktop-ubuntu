@@ -1,0 +1,108 @@
+--- a/src/accelerators/accelerator_service.cpp
++++ b/src/accelerators/accelerator_service.cpp
+@@ -11,6 +11,8 @@
+ #include "accelerators/portal_event_sender.h"
+ #include "accelerators/portal_shortcut_label.h"
+ #include "accelerators/portal_shortcut_snapshot.h"
++#include "accelerators/portal_key_resolver.h"
++#include "accelerators/portal_trigger_parser.h"
+ #include <chrono>
+ 
+ #include <algorithm>
+@@ -129,9 +131,14 @@
+         m_controller->hasDesktopShortcut(accelerator))
+         return {};
+ 
+-    const auto text = keysymText(accelerator.keysym());
++    const auto layoutKeysym = m_xkb->baseKeysym(keycode);
++
++    if (!layoutKeysym || isModifierKeysym(layoutKeysym))
++        return {};
++
++    const auto text = keysymText(layoutKeysym);
+     const auto key = text.empty()
+-            ? keysymName(accelerator.keysym())
++            ? keysymName(layoutKeysym)
+             : text;
+ 
+     const bool commandMode = shortcutConvention() == "command";
+@@ -142,7 +149,7 @@
+     snapshot = PortalShortcutSnapshot::create(
+             keycode,
+             accelerator.modifiers(),
+-            accelerator.keysym(),
++            layoutKeysym,
+             commandMode,
+             label);
+ 
+@@ -246,6 +253,70 @@
+     object.addMethod("performAction",
+                      [this](const std::string &action) { return performAction(action); },
+                      base::dbus::ArgumentNames{{"action"}, {"result"}});
++    object.addMethod("ResolvePortalShortcut", "s", "uuss",
++        [this](base::dbus::MethodCall &call) {
++            std::string trigger;
++
++            if (!call.read(trigger)) {
++                call.replyError(
++                    "org.freedesktop.DBus.Error.InvalidArgs",
++                    "Invalid portal trigger");
++                return;
++            }
++
++            if (!authorizePortalCaller(call.message().sender())) {
++                call.replyError(
++                    "org.freedesktop.DBus.Error.AccessDenied",
++                    "Unauthorized portal backend");
++                return;
++            }
++
++            const auto reject = [&call] {
++                call.reply(uint32_t(0), uint32_t(0),
++                           std::string{}, std::string{});
++            };
++
++            if (!m_xkb || !m_controller ||
++                !m_controller->portalShortcutsAllowed()) {
++                reject();
++                return;
++            }
++
++            const auto parsed = PortalTriggerParser::parse(trigger);
++
++            if (!parsed) {
++                reject();
++                return;
++            }
++
++            const auto keycode = PortalKeyResolver::resolve(
++                parsed->keysym,
++                [this](uint32_t code) {
++                    return m_xkb->baseKeysym(code);
++                });
++
++            if (!keycode) {
++                reject();
++                return;
++            }
++
++            std::string snapshot;
++
++            const auto label = describePortalShortcut(
++                    *keycode, parsed->modifiers, snapshot);
++
++            if (label.empty() || snapshot.empty()) {
++                reject();
++                return;
++            }
++
++            call.reply(*keycode, parsed->modifiers,
++                       label, snapshot);
++        },
++        base::dbus::ArgumentNames{
++            {"trigger"},
++            {"keycode", "modifiers", "label", "snapshot"}});
++
+     object.addMethod("DescribePortalShortcut", "uu", "ss",
+         [this](base::dbus::MethodCall &call) {
+             uint32_t keycode = 0;

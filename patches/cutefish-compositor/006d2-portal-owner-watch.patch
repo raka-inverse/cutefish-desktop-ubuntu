@@ -1,0 +1,40 @@
+--- a/src/accelerators/accelerator_service.h
++++ b/src/accelerators/accelerator_service.h
+@@ -14,6 +14,7 @@
+ #include <string>
+ 
+ #include "accelerators/accelerator.h"
++#include "accelerators/portal_owner.h"
+ #include "accelerators/accelerator_actions.h"
+ #include "accelerators/accelerator_configuration.h"
+ #include "base/dbus.h"
+@@ -114,6 +115,9 @@
+     std::string m_preventOwner;
+     base::dbus::NameWatch m_preventOwnerWatch;
+ 
++    PortalOwner m_portalOwner;
++    base::dbus::NameWatch m_portalOwnerWatch;
++
+     std::optional<PendingAccelerator> m_pending;
+     ConflictErrorState m_conflictState = ConflictErrorState::Standby;
+ };
+--- a/src/accelerators/accelerator_service.cpp
++++ b/src/accelerators/accelerator_service.cpp
+@@ -134,6 +134,17 @@
+     if (!exported->publish("the shortcuts service"))
+         return false;
+     m_object = std::move(exported);
++
++    m_portalOwnerWatch = m_object->connection()->watchName(
++            PortalOwner::serviceName,
++            [this](const std::string &owner) {
++                if (!m_portalOwner.update(owner))
++                    return;
++
++                // Never transfer bindings to a replacement portal.
++                if (m_controller)
++                    m_controller->portalShortcuts() = PortalShortcutRegistry{};
++            });
+     return true;
+ }
+ 

@@ -1,0 +1,32 @@
+--- a/session/cutefish-wayland-session
++++ b/session/cutefish-wayland-session
+@@ -4,6 +4,6 @@
+ export XDG_SESSION_DESKTOP=Cutefish
+ export DESKTOP_SESSION=Cutefish
+ export XDG_SESSION_TYPE=wayland
+-export WAYLAND_DISPLAY=cutefish-0
++export WAYLAND_DISPLAY=wayland-0
+ unset DISPLAY XAUTHORITY WAYLAND_SOCKET
+ exec /usr/bin/cutefish-session "$@"
+--- a/session/application.cpp
++++ b/session/application.cpp
+@@ -237,7 +237,7 @@
+ 
+     // Qt
+     if (isEmptyVariable("WAYLAND_DISPLAY"))
+-        setenv("WAYLAND_DISPLAY", "cutefish-0", 1);
++        setenv("WAYLAND_DISPLAY", "wayland-0", 1);
+     setenv("QT_QPA_PLATFORMTHEME", "cutefish", 1);
+ 
+     // ref:
+--- a/session/processmanager.cpp
++++ b/session/processmanager.cpp
+@@ -126,7 +126,7 @@
+         return;
+     m_started = true;
+ 
+-    m_waylandSocket = environmentValue("WAYLAND_DISPLAY", "cutefish-0");
++    m_waylandSocket = environmentValue("WAYLAND_DISPLAY", "wayland-0");
+     const std::string runtimeDir = environmentValue("XDG_RUNTIME_DIR", "/tmp");
+     m_controlSocket = runtimeDir + '/' + m_waylandSocket + "-shell.control";
+ 

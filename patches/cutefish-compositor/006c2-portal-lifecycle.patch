@@ -1,0 +1,130 @@
+--- a/src/accelerators/accelerator_filter.h
++++ b/src/accelerators/accelerator_filter.h
+@@ -57,6 +57,7 @@
+             onPortalShortcut;
+ 
+     void releasePortalShortcuts();
++    void resetPortalShortcuts();
+ 
+     // libinput sends no repeats, so a held repeatable accelerator is performed
+     // again at the keyboard's own rate, the way the seat repeats for clients.
+--- a/src/accelerators/accelerator_filter.cpp
++++ b/src/accelerators/accelerator_filter.cpp
+@@ -261,6 +261,12 @@
+     return m_next && m_next->onKey(timestamp, evdevCode, pressed);
+ }
+ 
++void AcceleratorFilter::resetPortalShortcuts()
++{
++    m_consumedPortalKeys.clear();
++    releasePortalShortcuts();
++}
++
+ void AcceleratorFilter::releasePortalShortcuts()
+ {
+     const auto released = m_controller->portalShortcuts().releaseAll();
+--- a/src/session/session_teardown.h
++++ b/src/session/session_teardown.h
+@@ -12,6 +12,7 @@
+ #define CUTEFISH_SESSION_SESSION_TEARDOWN_H_
+ 
+ #include <functional>
++#include "base/signal.h"
+ 
+ #include <cstdint>
+ 
+@@ -44,6 +45,8 @@
+     // go of behind the lock screen.
+     void setWindowCycle(wm::WindowCycleController *windowCycle);
+ 
++    base::Signal<> portalSessionBlocked;
++
+     void onSessionBlocked() override;
+     void onSessionUnblocked() override;
+ 
+--- a/src/session/session_teardown.cpp
++++ b/src/session/session_teardown.cpp
+@@ -52,6 +52,7 @@
+ 
+ void SessionTeardown::onSessionBlocked()
+ {
++    portalSessionBlocked();
+     m_windowManager->dismissPopupGrabs();
+     m_windowManager->cancelInteractions();
+     if (m_windowCycle)
+--- a/src/input/shortcuts_inhibition.h
++++ b/src/input/shortcuts_inhibition.h
+@@ -6,6 +6,7 @@
+ #define CUTEFISH_INPUT_SHORTCUTS_INHIBITION_H_
+ 
+ #include <map>
++#include "base/signal.h"
+ 
+ #include "compositor/surface_observer.h"
+ 
+@@ -39,6 +40,8 @@
+ 
+     void remove(ShortcutsInhibitorDelegate* delegate);
+ 
++    base::Signal<> inhibitorActivated;
++
+     bool isActive() const { return m_active; }
+ 
+     void update();
+--- a/src/input/shortcuts_inhibition.cpp
++++ b/src/input/shortcuts_inhibition.cpp
+@@ -70,8 +70,11 @@
+         return;
+     if (auto *previous = std::exchange(m_active, active))
+         previous->onInhibitorDeactivated();
+-    if (m_active)
+-        m_active->onInhibitorActivated();
++    if (m_active) {
++        inhibitorActivated();
++        if (m_active)
++            m_active->onInhibitorActivated();
++    }
+ }
+ 
+ bool ShortcutsInhibition::breakByUserAction()
+--- a/src/core/compositor_shell.h
++++ b/src/core/compositor_shell.h
+@@ -287,6 +287,8 @@
+     std::unique_ptr<accelerators::DBusAcceleratorDelegate> m_acceleratorDelegate;
+     std::unique_ptr<accelerators::AcceleratorController> m_acceleratorController;
+     std::unique_ptr<accelerators::AcceleratorFilter> m_acceleratorFilter;
++    base::Subscription m_portalSessionBlocked;
++    base::Subscription m_portalInhibitorActivated;
+     std::unique_ptr<accelerators::AcceleratorService> m_acceleratorService;
+     // The settings go first, and with them the connections feeding the corners.
+     std::unique_ptr<accelerators::HotCornerController> m_hotCorners;
+--- a/src/core/compositor_shell.cpp
++++ b/src/core/compositor_shell.cpp
+@@ -490,6 +490,18 @@
+             m_acceleratorController.get(), m_seat.xkbTracker(), &m_windowManager,
+             m_windowCycle.get(), m_inputManager.eventSink());
+     m_acceleratorFilter->setKeyRepeatSettings(m_seat.keyRepeatSettings());
++
++    m_portalSessionBlocked =
++            m_sessionTeardown.portalSessionBlocked.connect([this] {
++                if (m_acceleratorFilter)
++                    m_acceleratorFilter->resetPortalShortcuts();
++            });
++
++    m_portalInhibitorActivated =
++            m_seat.shortcutsInhibition()->inhibitorActivated.connect([this] {
++                if (m_acceleratorFilter)
++                    m_acceleratorFilter->releasePortalShortcuts();
++            });
+     m_inputManager.setEventSink(m_acceleratorFilter.get());
+ 
+     m_acceleratorService = std::make_unique<accelerators::AcceleratorService>(
+@@ -1286,6 +1298,8 @@
+         for (const auto &output : m_backend->allOutputs())
+             output->reportStats();
+         if (!active) {
++            if (m_acceleratorFilter)
++                m_acceleratorFilter->resetPortalShortcuts();
+             m_seat.drag()->cancel();
+             m_scene.retireClosing();
+         }

@@ -1,0 +1,98 @@
+--- a/src/globalshortcutssession.h
++++ b/src/globalshortcutssession.h
+@@ -9,6 +9,7 @@
+ 
+ #include <cstdint>
+ #include <functional>
++#include <optional>
+ #include <memory>
+ #include <string>
+ #include <utility>
+@@ -94,6 +95,9 @@
+             return false;
+ 
+         // The manager schedules destruction after this callback.
++        m_edit.reset();
++        m_candidate.reset();
++
+         if (m_cleanup)
+             m_cleanup(this);
+ 
+@@ -149,7 +153,77 @@
+         return true;
+     }
+ 
++    // Identity survives path reuse while an old callback holds its ticket.
++    struct Edit {};
++    using Ticket = std::shared_ptr<const Edit>;
++
++    Ticket beginEdit()
++    {
++        if (!m_state.active() || m_edit || !m_bindings.sealed() || m_bindings.empty())
++            return {};
++        m_edit = std::make_shared<Edit>();
++        return m_edit;
++    }
++
++    bool editing(const Ticket &ticket) const
++    {
++        return ticket && m_state.active() && m_edit == ticket;
++    }
++
++    bool cancelEdit(const Ticket &ticket)
++    {
++        if (!editing(ticket) || m_candidate)
++            return false;
++        m_edit.reset();
++        return true;
++    }
++
++    bool stageEdit(const Ticket &ticket, ShortcutApprovalBatch batch)
++    {
++        if (!editing(ticket) || m_candidate || !batch.sealed() ||
++            batch.size() != m_bindings.size())
++            return false;
++        bool changed = false;
++        for (std::size_t i = 0; i < batch.size(); ++i) {
++            const auto *a = m_bindings.item(i);
++            const auto *b = batch.item(i);
++            if (!a || !b || a->entry.id != b->entry.id ||
++                a->entry.description != b->entry.description)
++                return false;
++            if (a->entry.keycode != b->entry.keycode ||
++                a->entry.modifiers != b->entry.modifiers)
++                changed = true;
++        }
++        // A query cannot distinguish a label-only change from the old state.
++        if (!changed)
++            return false;
++        m_candidate.emplace(std::move(batch));
++        return true;
++    }
++
++    bool replacing() const
++    {
++        return m_state.active() && m_candidate.has_value();
++    }
++
++    enum class Outcome { Keep, Commit, Unresolved };
++
++    bool finishEdit(const Ticket &ticket, Outcome outcome)
++    {
++        if (!editing(ticket) || !m_candidate)
++            return false;
++        if (outcome == Outcome::Unresolved)
++            return close();
++        if (outcome == Outcome::Commit)
++            m_bindings = std::move(*m_candidate);
++        m_candidate.reset();
++        m_edit.reset();
++        return true;
++    }
++
+ private:
++    Ticket m_edit;
++    std::optional<ShortcutApprovalBatch> m_candidate;
+     Connection *m_bus;
+     std::string m_owner;
+     GlobalShortcutState m_state;

@@ -1,0 +1,59 @@
+--- a/src/accelerators/accelerator_service.h
++++ b/src/accelerators/accelerator_service.h
+@@ -105,6 +105,7 @@
+     std::string result(AcceleratorConfigResult result, const std::string &conflictAction = {}) const;
+     void setPreventOwner(const std::string &owner);
+     void releasePreventOwner(const std::string &owner);
++    bool authorizePortalCaller(const std::string &sender);
+ 
+     AcceleratorConfiguration *m_configuration = nullptr;
+     AcceleratorController *m_controller = nullptr;
+--- a/src/accelerators/accelerator_service.cpp
++++ b/src/accelerators/accelerator_service.cpp
+@@ -7,6 +7,7 @@
+ // Revision: 8abbac30b9cf2fe976422c58c000c94685648b65
+ 
+ #include "accelerators/accelerator_service.h"
++#include "accelerators/portal_authorization.h"
+ 
+ #include <algorithm>
+ 
+@@ -68,6 +69,38 @@
+     return m_configuration->convention() == input::ShortcutConvention::Command ? "command" : "pc";
+ }
+ 
++bool AcceleratorService::authorizePortalCaller(
++        const std::string &sender)
++{
++    if (!m_object || !m_controller || sender.empty())
++        return false;
++
++    if (sender != m_portalOwner.owner())
++        return false;
++
++    const auto generation = m_portalOwner.generation();
++    auto *connection = m_object->connection();
++
++    if (!connection || !connection->bus())
++        return false;
++
++    if (!PortalAuthorization::verifyIdentity(
++                connection->bus(), sender)) {
++        if (m_portalOwner.owner() == sender &&
++                m_portalOwner.generation() == generation) {
++            m_portalOwner.revoke();
++            m_controller->portalShortcuts() = PortalShortcutRegistry{};
++        }
++
++        return false;
++    }
++
++    if (!m_portalOwner.verify(sender, generation))
++        return false;
++
++    return m_portalOwner.accepts(sender);
++}
++
+ bool AcceleratorService::registerService()
+ {
+     if (m_object)

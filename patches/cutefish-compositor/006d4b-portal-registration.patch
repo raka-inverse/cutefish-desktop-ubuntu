@@ -1,0 +1,154 @@
+--- a/src/accelerators/accelerator_service.h
++++ b/src/accelerators/accelerator_service.h
+@@ -9,12 +9,14 @@
+ #ifndef CUTEFISH_ACCELERATORS_ACCELERATOR_SERVICE_H_
+ #define CUTEFISH_ACCELERATORS_ACCELERATOR_SERVICE_H_
+ 
++#include <functional>
+ #include <memory>
+ #include <optional>
+ #include <string>
+ 
+ #include "accelerators/accelerator.h"
+ #include "accelerators/portal_owner.h"
++#include "accelerators/portal_shortcut_registry.h"
+ #include "accelerators/accelerator_actions.h"
+ #include "accelerators/accelerator_configuration.h"
+ #include "base/dbus.h"
+@@ -119,6 +121,12 @@
+     PortalOwner m_portalOwner;
+     base::dbus::NameWatch m_portalOwnerWatch;
+ 
++    // Enabled only after portal permission and event delivery are wired.
++    bool m_portalRegistrationEnabled = false;
++
++    std::function<void(const PortalShortcutRegistry::Binding &)>
++            m_portalDeactivated;
++
+     std::optional<PendingAccelerator> m_pending;
+     ConflictErrorState m_conflictState = ConflictErrorState::Standby;
+ };
+--- a/src/accelerators/accelerator_service.cpp
++++ b/src/accelerators/accelerator_service.cpp
+@@ -163,6 +163,121 @@
+     object.addMethod("performAction",
+                      [this](const std::string &action) { return performAction(action); },
+                      base::dbus::ArgumentNames{{"action"}, {"result"}});
++    object.addMethod("RegisterPortalShortcut", "ssuu", "b",
++        [this](base::dbus::MethodCall &call) {
++            std::string session;
++            std::string id;
++            uint32_t keycode = 0;
++            uint32_t modifiers = 0;
++
++            if (!call.read(session, id, keycode, modifiers)) {
++                call.replyError("org.freedesktop.DBus.Error.InvalidArgs",
++                                "Invalid shortcut arguments");
++                return;
++            }
++
++            if (!authorizePortalCaller(call.message().sender())) {
++                call.replyError("org.freedesktop.DBus.Error.AccessDenied",
++                                "Unauthorized portal backend");
++                return;
++            }
++
++            if (!m_portalRegistrationEnabled ||
++                !m_controller->portalShortcutsAllowed()) {
++                call.reply(false);
++                return;
++            }
++
++            if (session.empty() || session.size() > 512 ||
++                id.empty() || id.size() > 256 ||
++                keycode == 0 || keycode > 767 ||
++                (modifiers & ~kCustomizationModifierMask) != 0) {
++                call.reply(false);
++                return;
++            }
++
++            const auto accelerator = resolve(keycode, 0, modifiers);
++
++            if (accelerator.keyState() != Accelerator::KeyState::Pressed ||
++                accelerator.keysym() == 0 ||
++                accelerator.isAltGrDown() ||
++                validateAccelerator(accelerator).has_value() ||
++                m_controller->hasDesktopShortcut(accelerator)) {
++                call.reply(false);
++                return;
++            }
++
++            auto &registry = m_controller->portalShortcuts();
++
++            const bool added = registry.add({
++                session, id, keycode, accelerator.modifiers()
++            });
++
++            call.reply(added);
++        },
++        base::dbus::ArgumentNames{
++            {"session", "id", "keycode", "modifiers"},
++            {"registered"}});
++
++    object.addMethod("UnregisterPortalShortcut", "ss", "b",
++        [this](base::dbus::MethodCall &call) {
++            std::string session;
++            std::string id;
++
++            if (!call.read(session, id)) {
++                call.replyError("org.freedesktop.DBus.Error.InvalidArgs",
++                                "Invalid shortcut arguments");
++                return;
++            }
++
++            if (!authorizePortalCaller(call.message().sender())) {
++                call.replyError("org.freedesktop.DBus.Error.AccessDenied",
++                                "Unauthorized portal backend");
++                return;
++            }
++
++            PortalShortcutRegistry::Binding released{};
++
++            const bool removed =
++                    m_controller->portalShortcuts().remove(
++                        session, id, &released);
++
++            if (!released.id.empty() && m_portalDeactivated)
++                m_portalDeactivated(released);
++
++            call.reply(removed);
++        },
++        base::dbus::ArgumentNames{
++            {"session", "id"}, {"removed"}});
++
++    object.addMethod("ClosePortalSession", "s", "",
++        [this](base::dbus::MethodCall &call) {
++            std::string session;
++
++            if (!call.read(session) || session.empty()) {
++                call.replyError("org.freedesktop.DBus.Error.InvalidArgs",
++                                "Invalid portal session");
++                return;
++            }
++
++            if (!authorizePortalCaller(call.message().sender())) {
++                call.replyError("org.freedesktop.DBus.Error.AccessDenied",
++                                "Unauthorized portal backend");
++                return;
++            }
++
++            const auto released =
++                    m_controller->portalShortcuts().removeSession(session);
++
++            if (m_portalDeactivated) {
++                for (const auto &binding : released)
++                    m_portalDeactivated(binding);
++            }
++
++            call.reply();
++        },
++        base::dbus::ArgumentNames{{"session"}, {}});
++
+     object.addSignal("acceleratorsChanged", "");
+     if (!exported->publish("the shortcuts service"))
+         return false;
