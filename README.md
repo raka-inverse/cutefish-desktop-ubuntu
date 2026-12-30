@@ -202,3 +202,23 @@ sudo reboot
 
 These scripts are under active development. Review the proposed changes before applying them.
 
+
+## GTK integration and optional Firefox Global Menu
+
+The desktop metapackage installs `xdg-desktop-portal-gtk`. Cutefish prefers GTK
+for Settings so applications can read the desktop window button layout.
+FileChooser, AppChooser, Inhibit, ScreenCast and GlobalShortcuts stay on Cutefish.
+A per-user portal configuration can override the packaged defaults.
+
+### Firefox on Wayland (optional)
+
+Skip this section if you do not use Firefox. The metapackage does not install Firefox.
+To show Firefox menus in the Cutefish top panel, open `about:config` in Firefox.
+Record the original values and set both existing preferences to `true`.
+
+- `widget.gtk.global-menu.enabled`
+- `widget.gtk.global-menu.wayland.enabled`
+
+If either preference is missing, skip this step. Quit Firefox completely and
+reopen it. Focus a browser window and check for File, Edit and View in the
+top panel. To undo the change, restore the original values and restart Firefox.
