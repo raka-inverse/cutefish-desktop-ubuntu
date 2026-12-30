@@ -54,3 +54,151 @@ This is an independent community project. It is not an official release from Cut
 ## Licensing
 
 See [LICENSE](LICENSE) for this repository's license. Upstream components and third-party dependencies retain their respective licenses and copyright notices.
+
+## Post-Installation Setup
+
+> [!IMPORTANT]
+> These scripts are intended exclusively for fresh installations of Ubuntu Server 26.04 with Cutefish Desktop installed.
+> Do not run them on Ubuntu Desktop, other Linux distributions, production servers, or remote machines.
+
+The scripts provide additional desktop configuration for systems originally installed using Ubuntu Server.
+
+They are standalone utilities and do not require rebuilding Cutefish Desktop.
+
+### Requirements
+
+- Ubuntu Server 26.04 LTS (AMD64)
+- Cutefish Desktop installed
+- Active internet connection
+- Local desktop session
+- User with sudo privileges
+
+### Download
+
+```bash
+git clone --branch dev/ubuntu-26.04-r3 \
+    https://github.com/raka-inverse/cutefish-desktop-ubuntu.git
+
+cd cutefish-desktop-ubuntu
+```
+
+Run the following scripts as your regular desktop user. Administrator privileges will be requested when necessary.
+
+### 1. Audio Setup
+
+Configures PipeWire, WirePlumber, ALSA and Bluetooth audio support.
+
+Check the current configuration:
+
+```bash
+bash setup/cutefish-audio-r3.sh --check
+```
+
+Preview package installation:
+
+```bash
+bash setup/cutefish-audio-r3.sh --plan
+```
+
+Install missing dependencies and activate audio services:
+
+```bash
+bash setup/cutefish-audio-r3.sh --install
+```
+
+Log out and log back in, then test audio playback:
+
+```bash
+bash setup/cutefish-audio-r3.sh --test
+```
+
+### 2. NetworkManager Setup
+
+Configures NetworkManager as the global Netplan renderer for desktop networking.
+
+Check and preview the configuration:
+
+```bash
+bash setup/cutefish-network.sh --check
+bash setup/cutefish-network.sh --plan
+```
+
+Apply the configuration if migration is required:
+
+```bash
+bash setup/cutefish-network.sh --apply
+```
+
+Restore the previous renderer configuration if necessary:
+
+```bash
+bash setup/cutefish-network.sh --rollback
+```
+
+> [!WARNING]
+> Network migration may temporarily interrupt connectivity.
+> Verify Wi-Fi, Ethernet and internet access before confirming changes.
+> The script does not automatically disable systemd-networkd.
+
+### 3. Boot Optimization
+
+Checks startup performance and identifies unnecessary network wait services.
+
+```bash
+bash setup/cutefish-boot.sh --check
+bash setup/cutefish-boot.sh --plan
+```
+
+Apply reviewed changes:
+
+```bash
+bash setup/cutefish-boot.sh --apply
+```
+
+Optional optimization for systems that do not use iSCSI:
+
+```bash
+bash setup/cutefish-boot.sh --plan --include-iscsi
+bash setup/cutefish-boot.sh --apply --include-iscsi
+```
+
+Restore previously enabled services:
+
+```bash
+bash setup/cutefish-boot.sh --rollback
+```
+
+> [!WARNING]
+> Do not disable iSCSI services on systems that depend on network storage.
+> NetworkManager-wait-online is intentionally preserved.
+> Additional manual configuration may be required if systemd-networkd remains enabled.
+
+### 4. Reboot
+
+After completing the required configuration, save your work and reboot.
+
+```bash
+sudo reboot
+```
+
+### Script Overview
+
+| Script | Purpose | Rollback |
+|---|---|---|
+| cutefish-audio-r3.sh | Audio services and dependencies | Manual |
+| cutefish-network.sh | Netplan and NetworkManager migration | Supported |
+| cutefish-boot.sh | Startup optimization | Supported |
+
+### Validation Status
+
+| Component | Status |
+|---|---|
+| Audio installation and playback | Verified on Dell Latitude 5300 |
+| Audio persistence after reboot | Verified |
+| Network configuration detection | Verified |
+| Boot configuration detection | Verified |
+| Fresh installation migration | Pending |
+| Bluetooth headset playback | Pending |
+
+These scripts are under active development. Review the proposed changes before applying them.
+
