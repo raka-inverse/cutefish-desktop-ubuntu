@@ -1,0 +1,2076 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 54a9d0d..9bf3aa3 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -138,6 +138,8 @@ add_library(fm-ui STATIC
+     src/views/completionpopup.cpp
+     src/views/foldermenu.cpp
+     src/views/folderpage.cpp
++    src/views/browserextras.cpp
++    src/views/browseroptions.cpp
+     src/views/folderview.cpp
+     src/views/folderwindow.cpp
+     src/views/gridview.cpp
+diff --git a/src/app/main.cpp b/src/app/main.cpp
+index b5de0ae..189b783 100644
+--- a/src/app/main.cpp
++++ b/src/app/main.cpp
+@@ -4,6 +4,7 @@
+ #include "app/application.h"
+ #include "core/launcher.h"
+ #include "model/foldermodel.h"
++#include "core/preferences.h"
+ 
+ #include "base/command_line.h"
+ #include "base/dbus.h"
+@@ -32,8 +33,10 @@ static std::vector<std::string> formatUriList(const std::vector<std::string>& li
+     std::vector<std::string> urls;
+     for (const std::string& path : list)
+         urls.push_back(fm::FolderModel::resolve(path));
+-    if (urls.empty())
+-        urls.push_back(fm::FolderModel::resolve("."));
++    if (urls.empty()) {
++        const auto location=fm::Preferences::instance().newWindowLocation();
++        urls.push_back(fm::FolderModel::resolve(location.empty()? "." : location));
++    }
+     return urls;
+ }
+ 
+diff --git a/src/core/preferences.cpp b/src/core/preferences.cpp
+index 80dd2cd..fba59ba 100644
+--- a/src/core/preferences.cpp
++++ b/src/core/preferences.cpp
+@@ -8,6 +8,8 @@
+ #include "base/settings.h"
+ 
+ #include <algorithm>
++#include <sstream>
++#include <cmath>
+ 
+ namespace fm {
+ 
+@@ -40,6 +42,32 @@ Preferences::Preferences(const std::string& path)
+     m_showHiddenFiles = s.boolValue("showHiddenFiles", m_showHiddenFiles);
+     m_showStatusBar = s.boolValue("showStatusBar", m_showStatusBar);
+     m_showPathBar = s.boolValue("showPathBar", m_showPathBar);
++    m_viewMethod = std::clamp(m_viewMethod, int(List), int(Gallery));
++    m_sidebarSections = int(s.intValue("sidebarSections", m_sidebarSections)) & 15;
++    m_showSidebar = s.boolValue("showSidebar", m_showSidebar);
++    m_toolbarActions = int(s.intValue("toolbarActions", m_toolbarActions)) & 31;
++    m_showPreview = s.boolValue("showPreview", m_showPreview);
++    m_foldersFirst = s.boolValue("foldersFirst", m_foldersFirst);
++    m_searchHome = s.boolValue("searchHome", m_searchHome);
++    m_showFreeSpace = s.boolValue("showFreeSpace", m_showFreeSpace);
++    m_alternateOpenInTab = s.boolValue("alternateOpenInTab", m_alternateOpenInTab);
++    m_showExtensions = s.boolValue("showExtensions", m_showExtensions);
++    m_warnExtension = s.boolValue("warnExtension", m_warnExtension);
++    m_newWindowLocation = s.stringValue("newWindowLocation", m_newWindowLocation);
++    m_listColumns = int(s.intValue("listColumns", m_listColumns)) & 7;
++    for (const auto& entry : s.stringListValue("folderViewOptions")) {
++        const auto tab = entry.find('\t');
++        if (tab == std::string::npos || tab + 1 == entry.size() || m_folderOptions.size() >= 128)
++            continue;
++        ViewOptions options;
++        std::istringstream stream(entry.substr(0, tab));
++        if (stream >> options.mode >> options.iconSize >> options.columns >> options.sort >> options.descending
++            && options.mode >= List && options.mode <= Gallery && std::isfinite(options.iconSize)
++            && options.iconSize >= 32 && options.iconSize <= 256 && options.sort >= Name && options.sort <= Type) {
++            options.columns &= 7;
++            m_folderOptions[entry.substr(tab + 1)] = options;
++        }
++    }
+     // Type sorting used to be stored as 6, which is not a model column.
+     if (m_sortMode == 6)
+         m_sortMode = Type;
+@@ -70,6 +98,25 @@ void Preferences::save()
+     s.setValue("showHiddenFiles", m_showHiddenFiles);
+     s.setValue("showStatusBar", m_showStatusBar);
+     s.setValue("showPathBar", m_showPathBar);
++    s.setValue("sidebarSections", m_sidebarSections);
++    s.setValue("showSidebar", m_showSidebar);
++    s.setValue("toolbarActions", m_toolbarActions);
++    s.setValue("showPreview", m_showPreview);
++    s.setValue("foldersFirst", m_foldersFirst);
++    s.setValue("searchHome", m_searchHome);
++    s.setValue("showFreeSpace", m_showFreeSpace);
++    s.setValue("alternateOpenInTab", m_alternateOpenInTab);
++    s.setValue("showExtensions", m_showExtensions);
++    s.setValue("warnExtension", m_warnExtension);
++    s.setValue("newWindowLocation", m_newWindowLocation);
++    s.setValue("listColumns", m_listColumns);
++    std::vector<std::string> entries;
++    for (const auto& [url, o] : m_folderOptions) {
++        std::ostringstream stream;
++        stream << o.mode << ' ' << o.iconSize << ' ' << o.columns << ' ' << o.sort << ' ' << o.descending << '\t' << url;
++        entries.push_back(stream.str());
++    }
++    s.setValue("folderViewOptions", entries);
+     s.sync();
+     changed.emit();
+ }
+@@ -100,12 +147,126 @@ void Preferences::setShowPathBar(bool show)
+ 
+ void Preferences::setViewMethod(int method)
+ {
+-    if (m_viewMethod == method)
++    if (method < List || method > Gallery || m_viewMethod == method)
+         return;
+     m_viewMethod = method;
+     save();
+ }
+ 
++Preferences::ViewOptions Preferences::optionsFor(const std::string& url) const
++{
++    if (const auto found = m_folderOptions.find(url); found != m_folderOptions.end())
++        return found->second;
++    return {m_viewMethod, m_gridIconSize, m_listColumns, m_sortMode >= Name && m_sortMode <= Type ? m_sortMode : Name, m_sortDesc};
++}
++bool Preferences::hasFolderOptions(const std::string& url) const { return m_folderOptions.contains(url); }
++void Preferences::setFolderOptions(const std::string& url, ViewOptions o)
++{
++    if (!url.starts_with("/") || url.size() > 4096 || url.find('\t') != std::string::npos)
++        return;
++    o.mode = std::clamp(o.mode, int(List), int(Gallery));
++    o.iconSize = std::isfinite(o.iconSize) ? std::clamp(o.iconSize, 32., 256.) : 64.;
++    o.columns &= 7;
++    o.sort = std::clamp(o.sort, int(Name), int(Type));
++    if (hasFolderOptions(url) && optionsFor(url) == o)
++        return;
++    if (!hasFolderOptions(url) && m_folderOptions.size() >= 128)
++        m_folderOptions.erase(m_folderOptions.begin());
++    m_folderOptions[url] = o;
++    save();
++}
++void Preferences::clearFolderOptions(const std::string& url)
++{
++    if (m_folderOptions.erase(url))
++        save();
++}
++void Preferences::setOptions(const std::string& url, ViewOptions o)
++{
++    if (hasFolderOptions(url)) {
++        setFolderOptions(url, o);
++        return;
++    }
++    if (optionsFor({}) == o)
++        return;
++    m_viewMethod = std::clamp(o.mode, int(List), int(Gallery));
++    m_gridIconSize = std::isfinite(o.iconSize) ? std::clamp(o.iconSize, 32., 256.) : 64.;
++    m_listColumns = o.columns & 7;
++    m_sortMode = std::clamp(o.sort, int(Name), int(Type));
++    m_sortDesc = o.descending;
++    save();
++}
++void Preferences::setViewFor(const std::string& url, int mode)
++{
++    auto o = optionsFor(url); o.mode = mode; setOptions(url, o);
++}
++void Preferences::setSortFor(const std::string& url, int mode, bool descending)
++{
++    auto o = optionsFor(url); o.sort = mode; o.descending = descending; setOptions(url, o);
++}
++void Preferences::setSidebarSections(int value)
++{
++    if (m_sidebarSections == (value & 15)) return;
++    m_sidebarSections = value & 15;
++    save();
++}
++void Preferences::setShowSidebar(bool value)
++{
++    if (m_showSidebar == (value)) return;
++    m_showSidebar = value;
++    save();
++}
++void Preferences::setToolbarActions(int value)
++{
++    if (m_toolbarActions == (value & 31)) return;
++    m_toolbarActions = value & 31;
++    save();
++}
++void Preferences::setShowPreview(bool value)
++{
++    if (m_showPreview == (value)) return;
++    m_showPreview = value;
++    save();
++}
++void Preferences::setFoldersFirst(bool value)
++{
++    if (m_foldersFirst == (value)) return;
++    m_foldersFirst = value;
++    save();
++}
++void Preferences::setSearchHome(bool value)
++{
++    if (m_searchHome == (value)) return;
++    m_searchHome = value;
++    save();
++}
++void Preferences::setAlternateOpenInTab(bool value)
++{
++    if (m_alternateOpenInTab == value) return;
++    m_alternateOpenInTab=value; save();
++}
++void Preferences::setShowExtensions(bool value)
++{
++    if (m_showExtensions == value) return;
++    m_showExtensions=value; save();
++}
++void Preferences::setWarnExtension(bool value)
++{
++    if (m_warnExtension == value) return;
++    m_warnExtension=value; save();
++}
++void Preferences::setShowFreeSpace(bool value)
++{
++    if (m_showFreeSpace == (value)) return;
++    m_showFreeSpace = value;
++    save();
++}
++void Preferences::setNewWindowLocation(std::string value)
++{
++    if (m_newWindowLocation == (value)) return;
++    m_newWindowLocation = value;
++    save();
++}
++
+ void Preferences::setSort(int mode, bool descending)
+ {
+     if (m_sortMode == mode && m_sortDesc == descending)
+diff --git a/src/core/preferences.h b/src/core/preferences.h
+index b7fd8cd..b722fa7 100644
+--- a/src/core/preferences.h
++++ b/src/core/preferences.h
+@@ -8,6 +8,7 @@
+ #include "base/signal.h"
+ 
+ #include <memory>
++#include <map>
+ #include <string>
+ #include <vector>
+ 
+@@ -25,8 +26,53 @@ public:
+     enum ViewMethod {
+         List = 0,
+         Grid = 1,
++        Columns = 2,
++        Gallery = 3,
+     };
+ 
++    // Display options shared by ordinary folders unless pinned to a location.
++    struct ViewOptions {
++        int mode = Grid;
++        double iconSize = 64;
++        int columns = 7; // date, size, kind
++        int sort = 0;
++        bool descending = false;
++        bool operator==(const ViewOptions&) const = default;
++    };
++    ViewOptions optionsFor(const std::string& url) const;
++    bool hasFolderOptions(const std::string& url) const;
++    void setFolderOptions(const std::string& url, ViewOptions options);
++    void clearFolderOptions(const std::string& url);
++    void setOptions(const std::string& url, ViewOptions options);
++    void setViewFor(const std::string& url, int mode);
++    void setSortFor(const std::string& url, int mode, bool descending);
++
++    // Sidebar rows remain in the original PlacesModel; flags filter rendering.
++    enum SidebarFlags { Internal = 1, Locations = 2, Network = 4, Trash = 8 };
++    enum ToolbarFlags { NewFolder = 1, Info = 2, Terminal = 4, PreviewAction = 8, Connect = 16 };
++    int sidebarSections() const { return m_sidebarSections; }
++    void setSidebarSections(int flags);
++    bool showSidebar() const { return m_showSidebar; }
++    void setShowSidebar(bool show);
++    int toolbarActions() const { return m_toolbarActions; }
++    void setToolbarActions(int flags);
++    bool showPreview() const { return m_showPreview; }
++    void setShowPreview(bool show);
++    bool foldersFirst() const { return m_foldersFirst; }
++    void setFoldersFirst(bool first);
++    bool searchHome() const { return m_searchHome; }
++    void setSearchHome(bool home);
++    std::string newWindowLocation() const { return m_newWindowLocation; }
++    void setNewWindowLocation(std::string location);
++    bool alternateOpenInTab() const { return m_alternateOpenInTab; }
++    void setAlternateOpenInTab(bool value);
++    bool showExtensions() const { return m_showExtensions; }
++    void setShowExtensions(bool value);
++    bool warnExtension() const { return m_warnExtension; }
++    void setWarnExtension(bool value);
++    bool showFreeSpace() const { return m_showFreeSpace; }
++    void setShowFreeSpace(bool show);
++
+     // Sort columns, the directory model's.
+     enum SortColumn {
+         Name = 0,
+@@ -113,6 +159,20 @@ private:
+     bool m_showHiddenFiles = false;
+     bool m_showStatusBar = false;
+     bool m_showPathBar = false;
++    int m_sidebarSections = 15;
++    bool m_showSidebar = true;
++    int m_toolbarActions = 0;
++    bool m_showPreview = false;
++    bool m_foldersFirst = true;
++    bool m_searchHome = true;
++    bool m_showFreeSpace = true;
++    bool m_alternateOpenInTab = true;
++    bool m_showExtensions = true;
++    bool m_warnExtension = true;
++    std::string m_newWindowLocation;
++    int m_listColumns = 7;
++    std::map<std::string, ViewOptions> m_folderOptions;
++
+ };
+ 
+ } // namespace fm
+diff --git a/src/model/foldermodel.cpp b/src/model/foldermodel.cpp
+index 1efbe7a..ff1ffee 100644
+--- a/src/model/foldermodel.cpp
++++ b/src/model/foldermodel.cpp
+@@ -158,6 +158,7 @@ FolderModel::FolderModel(FolderModelHost* host, bool desktop)
+     , m_isDesktop(desktop)
+ {
+     m_showHiddenFiles = Preferences::instance().showHiddenFiles();
++    m_searchHome = Preferences::instance().searchHome();
+ 
+     m_needSelectTimer.setSingleShot(true);
+     m_needSelectTimer.setInterval(std::chrono::milliseconds(50));
+@@ -343,6 +344,23 @@ std::string FolderModel::displayName(int row) const
+         if (!standard.empty())
+             return standard;
+     }
++    // Hiding is presentation only and limited to familiar document/media
++    // types. Unknown, executable, desktop launcher, bundle and link names
++    // remain explicit. The rename editor always uses the actual name.
++    if (!Preferences::instance().showExtensions() && !file->isDir && !file->isBundle &&
++        !file->isLink && file->displayName.empty()) {
++        const auto dot = file->name.rfind('.');
++        if (dot != std::string::npos && dot > 0) {
++            const std::string suffix = file->name.substr(dot + 1);
++            const std::string& type=file->mimeType;
++            if ((type.starts_with("image/") && (suffix=="png" || suffix=="jpg" || suffix=="jpeg" || suffix=="webp"))
++                || (type.starts_with("audio/") && (suffix=="mp3" || suffix=="wav" || suffix=="flac"))
++                || (type.starts_with("video/") && (suffix=="mp4" || suffix=="mkv" || suffix=="webm"))
++                || (type=="application/pdf" && suffix=="pdf")
++                || (type=="text/plain" && suffix=="txt"))
++                return file->name.substr(0,dot);
++        }
++    }
+     return file->text();
+ }
+ 
+@@ -870,6 +888,8 @@ void FolderModel::setSearchText(const std::string& text)
+ {
+     if (m_searchText == text)
+         return;
++    if (m_searchText.empty() && !text.empty())
++        m_searchHome = Preferences::instance().searchHome();
+     m_searchText = text;
+     updateSearch();
+     searchChanged.emit();
+diff --git a/src/model/foldermodel.h b/src/model/foldermodel.h
+index 7ceb3c6..144e828 100644
+--- a/src/model/foldermodel.h
++++ b/src/model/foldermodel.h
+@@ -116,6 +116,7 @@ public:
+     void setSortDesc(bool descending);
+     void setSortDirsFirst(bool first)
+     {
++        if (m_sortDirsFirst == first) return;
+         m_sortDirsFirst = first;
+         rebuildContents();
+     }
+diff --git a/src/views/browserextras.cpp b/src/views/browserextras.cpp
+new file mode 100644
+index 0000000..7aff475
+--- /dev/null
++++ b/src/views/browserextras.cpp
+@@ -0,0 +1,185 @@
++// SPDX-License-Identifier: BSD-3-Clause
++#include "views/browserextras.h"
++#include "core/thumbnails.h"
++#include "model/foldermodel.h"
++#include "base/i18n.h"
++#include "ui/dialog_window.h"
++#include "ui/icon.h"
++#include "ui/image_view.h"
++#include "ui/label.h"
++#include "ui/painter.h"
++#include "ui/color_provider.h"
++#include "ui/theme.h"
++#include <algorithm>
++
++using cutefish::i18n::tr;
++
++namespace fm {
++FileSummary::FileSummary(FolderModel& model) : m_model(model)
++{
++    setName("fileSummary");
++    setClipsChildren(true);
++    m_name = addChild<ui::Label>();
++    m_name->setWeight(600);
++    m_name->setElide(ui::Label::Elide::Middle);
++    m_name->setTextAlignment(ui::Label::TextAlignment::Center);
++    m_details = addChild<ui::Label>();
++    m_details->setElide(ui::Label::Elide::Right);
++    m_details->setTextAlignment(ui::Label::TextAlignment::Center);
++    m_image = addChild<ui::ImageView>();
++    m_image->setFillMode(ui::ImageView::FillMode::PreserveAspectFit);
++    m_icon = addChild<ui::ThemeIcon>("unknown", 72);
++    m_previous = addChild<ui::DialogButton>("‹");
++    m_next = addChild<ui::DialogButton>("›");
++    m_previous->onClicked = [this] { browse(-1); };
++    m_next->onClicked = [this] { browse(1); };
++    for (int i = 0; i < 5; ++i) {
++        Tile tile;
++        tile.icon = addChild<ui::ThemeIcon>("unknown", 32);
++        tile.image = addChild<ui::ImageView>();
++        tile.image->setFillMode(ui::ImageView::FillMode::PreserveAspectFit);
++        tile.image->setVisible(false);
++        tile.text = addChild<ui::Label>();
++        tile.text->setElide(ui::Label::Elide::Middle);
++        tile.text->setTextAlignment(ui::Label::TextAlignment::Center);
++        tile.button = addChild<ui::DialogButton>(" ");
++        tile.button->onClicked = [this, i] {
++            const int row = m_tiles[size_t(i)].row;
++            if (row >= 0 && row < m_model.count()) {
++                m_model.updateSelection({row}, false, false);
++            }
++        };
++        // Button is below the tile; icons and labels are decorative.
++        auto* icon=tile.icon; auto* text=tile.text; auto* image=tile.image;
++        m_tiles.push_back(std::move(tile));
++        raiseChild(icon);
++        raiseChild(image);
++        raiseChild(text);
++    }
++    setVisible(false);
++}
++
++void FileSummary::browse(int delta)
++{
++    if (!m_active || m_model.count() == 0) return;
++    const auto rows = m_model.selectedRows();
++    const int row = std::clamp(rows.empty() ? (delta < 0 ? m_model.count() - 1 : 0)
++                                            : rows.front() + delta, 0, m_model.count() - 1);
++    m_model.updateSelection({row}, false, false);
++}
++
++void FileSummary::refresh(bool active, bool gallery)
++{
++    m_active = active;
++    m_gallery = gallery;
++    setVisible(active);
++    if (!active) {
++        m_thumbnail = {};
++        m_url.clear();
++        m_image->setPixels(0,0,nullptr,0,true);
++        for(auto& tile:m_tiles) {
++            tile.thumbnail={}; tile.url.clear(); tile.image->setVisible(false);
++            tile.image->setPixels(0,0,nullptr,0,true);
++        }
++        return;
++    }
++    const auto rows = m_model.selectedRows();
++    const int row = rows.size() == 1 ? rows.front() : (gallery && rows.empty() && m_model.count() ? 0 : -1);
++    const auto file = row >= 0 ? m_model.item(row) : FileItemPtr{};
++    m_name->setText(file ? file->text() : tr("Select a file to preview"));
++    m_details->setText(file ? m_model.fileTypeText(row) + "  •  " +
++                           (file->isDir ? std::string() : formatSize(file->size) + "  •  ") +
++                           m_model.modifiedDateText(row) : std::string());
++    m_icon->setIconName(file ? file->iconName : "folder");
++    const auto url = file ? file->url : std::string();
++    const auto modified = file ? file->modified : 0;
++    if (url != m_url || modified != m_modified) {
++        m_url = url;
++        m_modified = modified;
++        m_thumbnail = {};
++        m_image->setPixels(0,0,nullptr,0,true);
++        m_image->setVisible(false);
++        m_icon->setVisible(true);
++        if (file && !file->isDir && file->isLocalFile() && !thumbnails::isOnMount(file->path)
++            && thumbnails::canThumbnail(file->mimeType)) {
++            m_thumbnail = thumbnails::load(file->path, modified, 768, 768, [this, url, modified](const ui::Bitmap& bitmap) {
++                if (!m_active || m_url != url || m_modified != modified || bitmap.isNull()) return;
++                if (bitmap.format() != ui::Bitmap::Format::Argb32Premultiplied) return;
++                m_image->setPixels(bitmap.width(), bitmap.height(),
++                                   reinterpret_cast<const uint32_t*>(bitmap.constBits()), bitmap.stride(), true);
++                m_image->setVisible(true);
++                m_icon->setVisible(false);
++            });
++        }
++    }
++    const int start = std::clamp(row - 2, 0, std::max(0, m_model.count() - int(m_tiles.size())));
++    for (int i = 0; i < int(m_tiles.size()); ++i) {
++        auto& tile = m_tiles[size_t(i)];
++        tile.row = start + i < m_model.count() ? start + i : -1;
++        const auto entry = tile.row >= 0 ? m_model.item(tile.row) : FileItemPtr{};
++        const auto tileUrl=entry && gallery ? entry->url : std::string();
++        const auto tileModified=entry ? entry->modified : 0;
++        if (tileUrl!=tile.url || tileModified!=tile.modified) {
++            tile.url=tileUrl; tile.modified=tileModified; tile.thumbnail={};
++            tile.image->setPixels(0,0,nullptr,0,true);
++            tile.image->setVisible(false);
++            if (entry && gallery && !entry->isDir && entry->isLocalFile() &&
++                !thumbnails::isOnMount(entry->path) && thumbnails::canThumbnail(entry->mimeType)) {
++                tile.thumbnail=thumbnails::load(entry->path,tileModified,96,96,[this,i,tileUrl,tileModified](const ui::Bitmap& bitmap) {
++                    auto& t=m_tiles[size_t(i)];
++                    if (!m_active || !m_gallery || t.url!=tileUrl || t.modified!=tileModified ||
++                        bitmap.isNull() || bitmap.format()!=ui::Bitmap::Format::Argb32Premultiplied) return;
++                    t.image->setPixels(bitmap.width(),bitmap.height(),
++                        reinterpret_cast<const uint32_t*>(bitmap.constBits()),bitmap.stride(),true);
++                    t.image->setVisible(true);t.icon->setVisible(false);
++                });
++            }
++        }
++        tile.icon->setVisible(gallery && bool(entry) && !tile.image->isVisible());
++        tile.text->setVisible(gallery && bool(entry));
++        tile.button->setVisible(gallery && bool(entry));
++        tile.button->setPrimary(tile.row >= 0 && tile.row == row);
++        if (entry) {
++            tile.icon->setIconName(entry->iconName);
++            tile.text->setText(entry->text());
++        }
++    }
++    m_previous->setVisible(gallery);
++    m_next->setVisible(gallery);
++    m_previous->setEnabled(row > 0);
++    m_next->setEnabled(row >= 0 && row + 1 < m_model.count());
++    requestLayout();
++}
++
++void FileSummary::layout()
++{
++    const auto rect = localRect();
++    const double w = rect.width, h = rect.height;
++    const double rail = m_gallery ? 80 : 0;
++    const double imgH = std::max(0., h - 78 - rail);
++    m_image->setGeometry({12, 10, std::max(0., w - 24), imgH});
++    const double iconSize = std::min({72., imgH, std::max(0., w - 24)});
++    m_icon->setGeometry({(w - iconSize)/2, 10 + (imgH-iconSize)/2, iconSize, iconSize});
++    m_name->setGeometry({10, 12+imgH, std::max(0., w-20), 23});
++    m_details->setGeometry({10, 36+imgH, std::max(0., w-20), 24});
++    if (m_gallery) {
++        const double y = std::max(0., h - rail);
++        const double cell = std::max(0., (w - 80) / double(m_tiles.size()));
++        m_previous->setGeometry({4, y+18, 30, 36});
++        m_next->setGeometry({w-34, y+18, 30, 36});
++        for (size_t i=0; i<m_tiles.size(); ++i) {
++            auto& tile=m_tiles[i];
++            const double x=40+i*cell;
++            tile.button->setGeometry({x+2, y+2, std::max(0., cell-4), 68});
++            tile.icon->setGeometry({x+std::max(0., (cell-32)/2), y+7, std::min(32., cell), 32});
++            tile.image->setGeometry({x+4,y+5,std::max(0.,cell-8),36});
++            tile.text->setGeometry({x+4, y+43, std::max(0., cell-8), 20});
++        }
++    }
++}
++void FileSummary::paint(ui::Painter& painter)
++{
++    painter.fillRect(localRect(), ui::Theme::current().secondBackground);
++    painter.fillRect({0,0,1,geometry().height}, ui::color(ui::ColorId::Separator));
++}
++}
+diff --git a/src/views/browserextras.h b/src/views/browserextras.h
+new file mode 100644
+index 0000000..43f204e
+--- /dev/null
++++ b/src/views/browserextras.h
+@@ -0,0 +1,52 @@
++// SPDX-License-Identifier: BSD-3-Clause
++#pragma once
++
++#include "core/common.h"
++#include "core/fileitem.h"
++#include "base/signal.h"
++#include "ui/view.h"
++#include <vector>
++#include <string>
++
++namespace cutefish::ui { class Label; class ImageView; class ThemeIcon; class DialogButton; }
++namespace fm {
++class FolderModel;
++
++// Preview uses the existing bounded thumbnail
++// cache. The gallery rail loads at most five small nearby thumbnails.
++class FileSummary : public ui::View
++{
++public:
++    explicit FileSummary(FolderModel& model);
++    void refresh(bool active, bool gallery);
++    void setActive(bool active, bool gallery) { if (m_active != active || m_gallery != gallery) refresh(active, gallery); }
++    void browse(int delta);
++protected:
++    void layout() override;
++    void paint(ui::Painter& painter) override;
++private:
++    struct Tile {
++        ui::ThemeIcon* icon;
++        ui::Label* text;
++        ui::ImageView* image;
++        ui::DialogButton* button;
++        int row = -1;
++        std::string url;
++        int64_t modified = 0;
++        base::Subscription thumbnail;
++    };
++    FolderModel& m_model;
++    ui::Label* m_name;
++    ui::Label* m_details;
++    ui::ImageView* m_image;
++    ui::ThemeIcon* m_icon;
++    ui::DialogButton* m_previous;
++    ui::DialogButton* m_next;
++    std::vector<Tile> m_tiles;
++    base::Subscription m_thumbnail;
++    std::string m_url;
++    int64_t m_modified = 0;
++    bool m_gallery = false;
++    bool m_active = false;
++};
++}
+diff --git a/src/views/browseroptions.cpp b/src/views/browseroptions.cpp
+new file mode 100644
+index 0000000..5f9077a
+--- /dev/null
++++ b/src/views/browseroptions.cpp
+@@ -0,0 +1,185 @@
++// SPDX-License-Identifier: BSD-3-Clause
++#include "views/browseroptions.h"
++#include "core/preferences.h"
++#include "base/i18n.h"
++#include "base/paths.h"
++#include "ui/combo_box.h"
++#include "ui/dialog_window.h"
++#include "ui/label.h"
++#include "ui/keys.h"
++#include "ui/painter.h"
++#include "ui/switch.h"
++#include "ui/text_field.h"
++#include "ui/theme.h"
++#include "ui/window.h"
++#include <algorithm>
++#include <functional>
++#include <vector>
++
++using cutefish::i18n::tr;
++namespace fm {
++namespace {
++class OptionsContent : public ui::View
++{
++public:
++    OptionsContent(OptionsPage page, std::string url, std::function<void()> close)
++        : m_url(std::move(url))
++    {
++        setName("browserOptions");
++        auto& prefs = Preferences::instance();
++        m_title = addChild<ui::Label>(page == OptionsPage::Settings ? tr("File Manager Settings")
++                    : page == OptionsPage::View ? tr("Folder View Options") : tr("Toolbar Actions"));
++        m_title->setWeight(700);
++        m_title->setFontSize(20);
++        m_done = addChild<ui::DialogButton>(tr("Done"), true);
++        m_done->onClicked = std::move(close);
++        const std::vector<std::string> modes {tr("List"), tr("Icons"), tr("Columns"), tr("Gallery")};
++        if (page == OptionsPage::Settings) {
++            m_section = addChild<ui::ComboBox>(std::vector<std::string>{tr("General"), tr("Sidebar"), tr("Advanced")});
++            m_section->onActivated = [this](int index) { m_selected = index; requestLayout(); };
++            m_section->setCurrentIndex(0);
++            text(0, tr("New windows"));
++            const std::vector<std::string> locations {"", "~",
++                base::paths::userDirectory(base::paths::UserDirectory::Desktop),
++                base::paths::userDirectory(base::paths::UserDirectory::Documents),
++                base::paths::userDirectory(base::paths::UserDirectory::Downloads), "/"};
++            int index = 0;
++            for (size_t i=0; i<locations.size(); ++i)
++                if (locations[i] == prefs.newWindowLocation()) { index = int(i); break; }
++            choice(0, {tr("Current folder"), tr("Home"), tr("Desktop"), tr("Documents"), tr("Downloads"), tr("Computer")},
++                   index, [locations](int i) {
++                if (i >= 0 && size_t(i) < locations.size()) Preferences::instance().setNewWindowLocation(locations[size_t(i)]);
++            });
++            text(0, tr("Default view"));
++            choice(0, modes, prefs.viewMethod(), [](int i) { Preferences::instance().setViewMethod(i); });
++            toggle(0, tr("Ctrl / Command double-click opens folders in tabs"), prefs.alternateOpenInTab(), [](bool b) { Preferences::instance().setAlternateOpenInTab(b); });
++            toggle(0, tr("Show status bar"), prefs.showStatusBar(), [](bool b) { Preferences::instance().setShowStatusBar(b); });
++            toggle(0, tr("Show path bar"), prefs.showPathBar(), [](bool b) { Preferences::instance().setShowPathBar(b); });
++            toggle(0, tr("Show free space in status bar"), prefs.showFreeSpace(), [](bool b) { Preferences::instance().setShowFreeSpace(b); });
++            toggle(1, tr("Show sidebar"), prefs.showSidebar(), [](bool b) { Preferences::instance().setShowSidebar(b); });
++            for (const auto& [name, mask] : std::vector<std::pair<std::string,int>>{
++                    {tr("Internal drives"), Preferences::Internal}, {tr("External devices"), Preferences::Locations},
++                    {tr("Network locations"), Preferences::Network}, {tr("Trash"), Preferences::Trash}}) {
++                toggle(1, name, prefs.sidebarSections() & mask, [mask](bool b) {
++                    auto& p = Preferences::instance();
++                    p.setSidebarSections(b ? p.sidebarSections() | mask : p.sidebarSections() & ~mask);
++                });
++            }
++            text(1, tr("Manage individual Favorites by dragging or removing them in the sidebar."));
++            toggle(2, tr("Show hidden files"), prefs.showHiddenFiles(), [](bool b) { Preferences::instance().setShowHiddenFiles(b); });
++            toggle(2, tr("Keep folders before files"), prefs.foldersFirst(), [](bool b) { Preferences::instance().setFoldersFirst(b); });
++            text(2, tr("Search starts in"));
++            choice(2, {tr("Current folder"), tr("Home folder")}, prefs.searchHome() ? 1 : 0,
++                   [](int i) { Preferences::instance().setSearchHome(i == 1); });
++            toggle(2,tr("Show common document and media extensions"),prefs.showExtensions(),[](bool b){Preferences::instance().setShowExtensions(b);});
++            toggle(2,tr("Warn before changing a file extension"),prefs.warnExtension(),[](bool b){Preferences::instance().setWarnExtension(b);});
++        } else if (page == OptionsPage::View) {
++            const auto options = prefs.optionsFor(m_url);
++            if (m_url.starts_with('/'))
++                toggle(0, tr("Remember options for this folder"), prefs.hasFolderOptions(m_url), [url=m_url](bool b) {
++                    auto& p=Preferences::instance();
++                    if (b) p.setFolderOptions(url,p.optionsFor(url)); else p.clearFolderOptions(url);
++                });
++            text(0, tr("View"));
++            choice(0, modes, options.mode, [url=m_url](int i) { Preferences::instance().setViewFor(url,i); });
++            text(0, tr("Icon size"));
++            std::vector<double> sizes{32,48,64,96,128,192,256};
++            int closest=0;
++            for (int i=1; i<int(sizes.size()); ++i)
++                if (std::abs(sizes[i]-options.iconSize)<std::abs(sizes[closest]-options.iconSize)) closest=i;
++            choice(0, {"32","48","64","96","128","192","256"}, closest, [url=m_url,sizes](int i) {
++                if (i<0 || i>=int(sizes.size())) return;
++                auto& p=Preferences::instance(); auto o=p.optionsFor(url); o.iconSize=sizes[i]; p.setOptions(url,o);
++            });
++            text(0, tr("Sort"));
++            choice(0, {tr("Name"), tr("Size"), tr("Date modified"), tr("Kind")}, options.sort,
++                   [url=m_url](int i) { auto& p=Preferences::instance(); p.setSortFor(url,i,p.optionsFor(url).descending); });
++            toggle(0, tr("Descending"), options.descending, [url=m_url](bool b) {
++                auto& p=Preferences::instance(); p.setSortFor(url,p.optionsFor(url).sort,b);
++            });
++            for (const auto& [name, mask] : std::vector<std::pair<std::string,int>>{
++                    {tr("List: Date modified"),1},{tr("List: Size"),2},{tr("List: Kind"),4}}) {
++                toggle(0,name,options.columns & mask,[url=m_url,mask](bool b) {
++                    auto& p=Preferences::instance(); auto o=p.optionsFor(url);
++                    o.columns=b ? o.columns|mask : o.columns&~mask; p.setOptions(url,o);
++                });
++            }
++            button(0,tr("Use current options as defaults"), [url=m_url] {
++                auto& p=Preferences::instance(); p.setOptions({},p.optionsFor(url));
++            });
++        } else {
++            text(0,tr("Add shortcuts to the toolbar. Narrow windows use an action menu."));
++            for (const auto& [name,mask] : std::vector<std::pair<std::string,int>>{
++                    {tr("New Folder"), Preferences::NewFolder},{tr("Get Info"),Preferences::Info},
++                    {tr("Open in Terminal"),Preferences::Terminal},{tr("Preview"),Preferences::PreviewAction},
++                    {tr("Connect to Server"),Preferences::Connect}}) {
++                auto* control=toggle(0,name,prefs.toolbarActions() & mask,[mask](bool b) {
++                    auto& p=Preferences::instance(); p.setToolbarActions(b ? p.toolbarActions()|mask : p.toolbarActions()&~mask);
++                });
++                m_toolbar.push_back(control);
++            }
++            button(0,tr("Restore default toolbar"),[this] {
++                Preferences::instance().setToolbarActions(0);
++                for(auto* control:m_toolbar) control->setChecked(false);
++            });
++        }
++    }
++protected:
++    void layout() override
++    {
++        const double w=geometry().width;
++        m_title->setGeometry({20,16,w-40,30});
++        double y=60;
++        if (m_section) {
++            m_section->setGeometry({20,y,w-40,34});
++            y+=46;
++        }
++        for(const auto& row:m_rows) {
++            row.view->setVisible(row.section==m_selected);
++            if(row.section!=m_selected) continue;
++            row.view->setGeometry({20,y,w-40,row.height});
++            y+=row.height+4;
++        }
++        m_done->setGeometry({w-114,geometry().height-48,94,32});
++    }
++    void paint(ui::Painter& p) override { p.fillRect(localRect(), ui::Theme::current().secondBackground); }
++private:
++    struct Row {int section; ui::View* view; double height;};
++    ui::Switch* toggle(int section, const std::string& label, bool state, std::function<void(bool)> action) {
++        auto* v=addChild<ui::Switch>(label);v->setChecked(state);v->onToggled=std::move(action);
++        m_rows.push_back({section,v,32});return v;
++    }
++    void text(int section,const std::string& label) {
++        auto* v=addChild<ui::Label>(label);v->setWrap(true);m_rows.push_back({section,v,36});
++    }
++    void choice(int section,std::vector<std::string> entries,int selected,std::function<void(int)> action) {
++        auto* v=addChild<ui::ComboBox>(std::move(entries));v->setCurrentIndex(selected);v->onActivated=std::move(action);
++        m_rows.push_back({section,v,32});
++    }
++    void button(int section,const std::string& label,std::function<void()> action) {
++        auto* v=addChild<ui::DialogButton>(label);v->onClicked=std::move(action);m_rows.push_back({section,v,32});
++    }
++    std::string m_url;
++    int m_selected=0;
++    ui::Label* m_title;
++    ui::ComboBox* m_section=nullptr;
++    ui::DialogButton* m_done;
++    std::vector<Row> m_rows;
++    std::vector<ui::Switch*> m_toolbar;
++};
++}
++std::unique_ptr<ui::Window> browserOptions(ui::Window* parent, OptionsPage page, const std::string& url,
++                                           std::function<void()> close)
++{
++    auto window=std::make_unique<ui::Window>();
++    window->setTransientParent(parent,true);
++    window->setTitle(page==OptionsPage::Settings ? tr("File Manager Settings") :
++                     page==OptionsPage::View ? tr("View Options") : tr("Customize Toolbar"));
++    window->setContentView(std::make_unique<OptionsContent>(page,url,close));
++    window->resize({440,page==OptionsPage::View ? 650. : 510.});
++    window->setUserResizable(false);
++    window->onCloseRequested=close;
++    window->addShortcut(ui::NoModifier,ui::key::Escape,std::move(close));
++    return window;
++}
++}
+diff --git a/src/views/browseroptions.h b/src/views/browseroptions.h
+new file mode 100644
+index 0000000..b92ef81
+--- /dev/null
++++ b/src/views/browseroptions.h
+@@ -0,0 +1,12 @@
++// SPDX-License-Identifier: BSD-3-Clause
++#pragma once
++#include "core/common.h"
++#include <memory>
++#include <functional>
++#include <string>
++namespace cutefish::ui { class Window; }
++namespace fm {
++enum class OptionsPage { Settings, View, Toolbar };
++std::unique_ptr<ui::Window> browserOptions(ui::Window* parent, OptionsPage page, const std::string& url,
++                                           std::function<void()> close);
++}
+diff --git a/src/views/folderpage.cpp b/src/views/folderpage.cpp
+index 40c5af0..eb86319 100644
+--- a/src/views/folderpage.cpp
++++ b/src/views/folderpage.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "views/folderpage.h"
+ #include "views/previewclient.h"
++#include "views/browserextras.h"
++#include "core/thumbnails.h"
+ #include "core/mounts.h"
+ #include "core/preferences.h"
+ #include "core/standardfolders.h"
+@@ -45,16 +47,29 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+     m_noResults->setVisible(false);
+ 
+     FolderModel& model = *m_model;
++    m_summary = addChild<FileSummary>(model);
++    m_subscriptions.push_back(model.selectionChanged.connect([this] { refreshExtras(); }));
++    m_subscriptions.push_back(model.rowsChanged.connect([this](const ContentsChange&) { refreshExtras(); }));
+     const auto applySort = [this] {
+         const Preferences& preferences = Preferences::instance();
+         const bool trash = m_model->isTrash();
+-        m_model->setSortMode(trash ? preferences.trashSortMode() : preferences.sortMode());
+-        m_model->setSortDesc(trash ? preferences.trashSortDesc() : preferences.sortDesc());
++        const auto options = preferences.optionsFor(m_model->url());
++        m_model->setSortMode(trash ? preferences.trashSortMode() : options.sort);
++        m_model->setSortDesc(trash ? preferences.trashSortDesc() : options.descending);
++        m_model->setSortDirsFirst(preferences.foldersFirst());
+     };
+     m_subscriptions.push_back(Preferences::instance().changed.connect([this, applySort] {
+         applySort();
+         if (wantedViewMethod() != m_viewMethod)
+             createView();
++        applyViewOptions();
++        if (m_extensions != Preferences::instance().showExtensions()) {
++            m_extensions=Preferences::instance().showExtensions();
++            if (m_view) m_view->retranslate();
++            if (m_parentView) m_parentView->retranslate();
++        }
++        refreshExtras();
++        requestLayout();
+     }));
+     m_subscriptions.push_back(MountsClient::instance().mountsChanged.connect([this] {
+         // The window may open before the mount is listed.
+@@ -65,6 +80,11 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+         watchFolder();
+         applySort();
+         loadArrangement();
++        if (wantedViewMethod() != m_viewMethod)
++            createView();
++        applyViewOptions();
++        updateColumns();
++        refreshExtras();
+         if (m_view) {
+             m_view->reset();
+             m_pendingViewPosition = m_model->viewPosition();
+@@ -91,7 +111,13 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+         m_pendingViewPosition = NAN;
+     }));
+     // Not a new location: the path editor keeps the keys while the scope changes.
+-    m_subscriptions.push_back(model.searchChanged.connect([this] { requestLayout(); }));
++    m_subscriptions.push_back(model.searchChanged.connect([this] {
++        if (wantedViewMethod() != m_viewMethod) createView();
++        applyViewOptions();
++        updateColumns();
++        refreshExtras();
++        requestLayout();
++    }));
+     m_subscriptions.push_back(model.openTabRequested.connect([this](const std::string& url) {
+         if (onOpenInNewTab)
+             onOpenInNewTab(url);
+@@ -221,7 +247,14 @@ void FolderPage::retranslate()
+ 
+ int FolderPage::wantedViewMethod() const
+ {
+-    return m_arrangement ? int(Preferences::Grid) : Preferences::instance().viewMethod();
++    if (m_arrangement) return Preferences::Grid;
++    const int mode = Preferences::instance().optionsFor(m_model->url()).mode;
++    // Search, trash and remote locations retain the fully supported list.
++    if ((mode == Preferences::Columns || mode == Preferences::Gallery) &&
++        (!m_model->url().starts_with('/') || !m_model->searchText().empty() ||
++        (mode == Preferences::Columns && thumbnails::isOnMount(m_model->url()))))
++        return Preferences::List;
++    return mode;
+ }
+ 
+ void FolderPage::loadArrangement()
+@@ -274,13 +307,14 @@ void FolderPage::loadArrangement()
+ void FolderPage::createView()
+ {
+     m_viewMethod = wantedViewMethod();
++    m_extensions=Preferences::instance().showExtensions();
+     if (m_view) {
+         std::shared_ptr<View> old = takeChild(m_view);
+         base::EventLoop::current()->post([old] {});
+     }
+ 
+     FolderView* view;
+-    if (m_viewMethod == Preferences::List)
++    if (m_viewMethod != Preferences::Grid)
+         view = addChild<FolderListView>(*m_model);
+     else
+         view = addChild<FolderGridView>(*m_model);
+@@ -293,12 +327,20 @@ void FolderPage::createView()
+         if (onContextMenu)
+             onContextMenu(position);
+     };
++    view->onAlternateActivation = [this](int row, uint32_t mods) {
++        const auto item=m_model->item(row);
++        if (mods != ui::ControlModifier || !item || !item->isDir || m_model->isTrash()) return false;
++        if (Preferences::instance().alternateOpenInTab() && onOpenInNewTab)
++            onOpenInNewTab(item->url);
++        else m_model->openInNewWindow(item->url);
++        return true;
++    };
+     view->onKeyPressed = [this](const ui::KeyEvent& event) { return handleKey(event); };
+ 
+     // Inside the view, so the list's column header stays above the blur.
+     m_backdrop = view->addChild<ui::HeaderBackdrop>(view);
+     m_backdrop->setBaseColor(ui::Theme::current().secondBackground);
+-    m_backdrop->setSeparatorVisible(m_viewMethod != Preferences::List);
++    m_backdrop->setSeparatorVisible(m_viewMethod == Preferences::Grid);
+     if (!m_pathStrip) {
+         m_pathStrip = addChild<SearchPathStrip>(this);
+         m_subscriptions.push_back(m_model->selectionChanged.connect([this] { m_pathStrip->update(); }));
+@@ -306,10 +348,75 @@ void FolderPage::createView()
+     m_pathStrip->setBackdrop(view);
+     raiseChild(m_pathStrip);
+     raiseChild(m_noResults);
++    raiseChild(m_summary);
++    applyViewOptions();
++    updateColumns();
++    refreshExtras();
+     requestLayout();
+     focusView();
+ }
+ 
++void FolderPage::setViewMethod(int mode)
++{
++    if (!m_arrangement)
++        Preferences::instance().setViewFor(m_model->url(), mode);
++}
++void FolderPage::applyViewOptions()
++{
++    const auto options = Preferences::instance().optionsFor(m_model->url());
++    if (auto* grid = dynamic_cast<FolderGridView*>(m_view))
++        grid->applyIconSize(options.iconSize);
++    if (auto* list = dynamic_cast<FolderListView*>(m_view))
++        list->setVisibleColumns(m_viewMethod == Preferences::Columns ? 0 : options.columns);
++}
++void FolderPage::updateColumns()
++{
++    if (m_viewMethod != Preferences::Columns || !m_model->url().starts_with('/') || m_model->url() == "/") {
++        if (m_parentView) {
++            std::shared_ptr<View> gone = takeChild(m_parentView);
++            auto model = std::move(m_parentModel);
++            base::EventLoop::current()->post([model, gone] {});
++            m_parentView = nullptr;
++            m_columnParent.clear();
++        }
++        return;
++    }
++    const auto parent = parentPath(m_model->url());
++    if (!m_parentView) {
++        m_parentModel = std::make_shared<FolderModel>();
++        auto* list = addChild<FolderListView>(*m_parentModel);
++        m_parentView = list;
++        list->setName("columnParent");
++        list->setVisibleColumns(0);
++        list->setChooserMode(false);
++        list->onActivated = [this, model = m_parentModel](int row) {
++            const auto file = model->item(row);
++            if (file && file->isDir)
++                openUrl(file->url);
++        };
++        list->onKeyPressed = [this, model = m_parentModel](const ui::KeyEvent& e) {
++            if (e.key != ui::key::Return && e.key != ui::key::Right) return false;
++            const auto rows = model->selectedRows();
++            if (rows.size() == 1) {
++                const auto file = model->item(rows.front());
++                if (file && file->isDir) openUrl(file->url);
++            }
++            return true;
++        };
++    }
++    if (parent != m_columnParent) {
++        m_columnParent = parent;
++        m_parentModel->setUrl(parent);
++    }
++    m_parentModel->selectUrlsWhenListed({base::url::fromLocalFile(m_model->url())});
++}
++void FolderPage::refreshExtras()
++{
++    if (!m_summary) return;
++    const bool gallery = m_viewMethod == Preferences::Gallery;
++    m_summary->refresh(isVisible() && !m_arrangement && (gallery || Preferences::instance().showPreview()), gallery);
++}
++
+ void FolderPage::setHeaderHeight(double height)
+ {
+     if (m_headerHeight == height)
+@@ -322,17 +429,36 @@ void FolderPage::layout()
+ {
+     const ui::RectF rect = localRect();
+     if (m_view) {
+-        m_view->setGeometry(rect);
+-        if (m_viewMethod == Preferences::List)
++        const bool gallery = m_viewMethod == Preferences::Gallery && !m_arrangement;
++        const bool preview = !gallery && !m_arrangement && Preferences::instance().showPreview() && rect.width >= 460;
++        const bool columns = m_parentView && m_viewMethod == Preferences::Columns && rect.width >= 330;
++        const double left = columns ? std::clamp(rect.width * .34, 150., 250.) : 0;
++        const double right = preview ? std::clamp(rect.width * .32, 180., 280.) : 0;
++        const double galleryHeight = gallery ? std::max(0., (rect.height - m_headerHeight) * .66) : 0;
++        if (m_parentView) {
++            m_parentView->setVisible(columns);
++            m_parentView->setGeometry({0,0,left,rect.height});
++            m_parentView->setTopInset(m_headerHeight + kSmallSpacing);
++        }
++        m_summary->setActive((gallery || preview) && isVisible(), gallery);
++        m_summary->setGeometry(gallery ? ui::RectF{0,m_headerHeight,rect.width,galleryHeight}
++                                      : ui::RectF{rect.width-right,m_headerHeight,right,std::max(0.,rect.height-m_headerHeight)});
++        const ui::RectF viewRect {left, gallery ? m_headerHeight + galleryHeight : 0,
++                                 std::max(0., rect.width-left-right),
++                                 std::max(0., rect.height - (gallery ? m_headerHeight + galleryHeight : 0))};
++        m_view->setGeometry(viewRect);
++        if (gallery)
++            m_view->setTopInset(0);
++        else if (m_viewMethod != Preferences::Grid)
+             m_view->setTopInset(m_headerHeight + kSmallSpacing);
+         else
+             m_view->setTopInset(m_headerHeight);
+         m_backdrop->setBaseColor(ui::Theme::current().secondBackground);
+         m_backdrop->setVisible(m_view->topInset() > 0);
+-        m_backdrop->setGeometry({0, 0, rect.width, m_view->headerHeight()});
++        m_backdrop->setGeometry({0, 0, viewRect.width, m_view->headerHeight()});
+         const bool searching = !m_model->searchText().empty();
+         m_pathStrip->setVisible(searching);
+-        m_pathStrip->setGeometry({0, rect.height - 28, rect.width, 28});
++        m_pathStrip->setGeometry({left, rect.height - 28, viewRect.width, 28});
+         m_view->setBottomInset(searching ? 28 : 0);
+     }
+ 
+@@ -397,6 +523,20 @@ bool FolderPage::handleKey(const ui::KeyEvent& event)
+     const uint32_t modifiers = event.modifiers;
+     const uint32_t key = event.key;
+     const bool control = modifiers & ui::ControlModifier;
++    if (modifiers == ui::NoModifier && m_viewMethod == Preferences::Gallery
++        && (key == ui::key::Left || key == ui::key::Right)) {
++        m_summary->browse(key == ui::key::Left ? -1 : 1);
++        return true;
++    }
++    if (modifiers == ui::NoModifier && m_viewMethod == Preferences::Columns) {
++        if (key == ui::key::Left) { model.up(); return true; }
++        if (key == ui::key::Right) {
++            const auto rows = model.selectedRows();
++            if (rows.size() == 1 && model.item(rows.front())->isDir)
++                model.openSelected();
++            return true;
++        }
++    }
+ 
+     if (key == ui::key::Space && modifiers == ui::NoModifier) {
+         if (!event.repeat)
+diff --git a/src/views/folderpage.h b/src/views/folderpage.h
+index d507aba..eb36ffd 100644
+--- a/src/views/folderpage.h
++++ b/src/views/folderpage.h
+@@ -26,6 +26,7 @@ class FolderModel;
+ class FolderModelHost;
+ class FolderView;
+ class PreviewClient;
++class FileSummary;
+ struct ArrangedFolder;
+ 
+ // One tab's folder, its model and its grid or list view,
+@@ -66,6 +67,9 @@ public:
+     // The text in the language of now; the view, its scroll position and
+     // an open rename stay.
+     void retranslate();
++    int viewMethod() const { return wantedViewMethod(); }
++    void setViewMethod(int mode);
++    void refreshExtras();
+ 
+     std::function<void(const std::string& url)> onOpenInNewTab;
+     std::function<void()> onCloseRequested;
+@@ -85,6 +89,8 @@ protected:
+ private:
+     void watchFolder();
+     void createView();
++    void applyViewOptions();
++    void updateColumns();
+     // The grid for an arranged folder, else the preference's view.
+     int wantedViewMethod() const;
+     void loadArrangement();
+@@ -94,11 +100,16 @@ private:
+     std::unique_ptr<FolderModel> m_model;
+     std::unique_ptr<PreviewClient> m_preview;
+     FolderView* m_view = nullptr;
++    FileSummary* m_summary = nullptr;
++    std::shared_ptr<FolderModel> m_parentModel;
++    FolderView* m_parentView = nullptr;
++    std::string m_columnParent;
+     ui::HeaderBackdrop* m_backdrop = nullptr;
+     ui::Label* m_noResults;
+     class SearchPathStrip* m_pathStrip = nullptr;
+     double m_headerHeight = 0;
+     int m_viewMethod = -1;
++    bool m_extensions = true;
+     double m_pendingViewPosition = NAN;
+     std::shared_ptr<const ArrangedFolder> m_arrangement;
+     // The folder whose arrangement was looked for.
+diff --git a/src/views/folderview.cpp b/src/views/folderview.cpp
+index a4ae51d..961e81d 100644
+--- a/src/views/folderview.cpp
++++ b/src/views/folderview.cpp
+@@ -20,6 +20,9 @@
+ #include "ui/scroll_bar.h"
+ #include "ui/theme.h"
+ #include "ui/window.h"
++#include "ui/dialog_window.h"
++#include "core/preferences.h"
++#include "base/i18n.h"
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -310,8 +313,31 @@ void FolderView::rename()
+     const int index = m_currentIndex;
+     // The row moves if files come or go while the name is typed.
+     m_editor->onSubmitted = [this, url = item->url](const std::string& name) {
+-        if (const int current = m_model.rowForUrl(url); current >= 0)
+-            m_model.rename(current, name);
++        const int current = m_model.rowForUrl(url);
++        const auto file = current >= 0 ? m_model.item(current) : FileItemPtr{};
++        if (!file) return;
++        const auto extension=[](const std::string& value) {
++            const auto dot=value.rfind('.');
++            return dot!=std::string::npos && dot>0 ? value.substr(dot) : std::string();
++        };
++        if (!file->isDir && Preferences::instance().warnExtension() && window() &&
++            extension(name) != extension(file->name)) {
++            if (m_extensionDialog) return;
++            m_extensionDialog=std::make_unique<ui::ConfirmDialog>(window(),
++                cutefish::i18n::tr("Change file extension?"),
++                cutefish::i18n::tr("Changing the extension can change how the file opens."));
++            m_extensionDialog->setConfirmText(cutefish::i18n::tr("Change Extension"));
++            auto finish=[this] {
++                std::shared_ptr<ui::ConfirmDialog> gone(std::move(m_extensionDialog));
++                base::EventLoop::current()->post([gone]{});
++            };
++            m_extensionDialog->onAccepted=[this,url,name,finish] {
++                if (const int row=m_model.rowForUrl(url); row>=0) m_model.rename(row,name);
++                finish();
++            };
++            m_extensionDialog->onRejected=finish;
++            m_extensionDialog->show();
++        } else m_model.rename(current,name);
+     };
+     m_editor->onFinished = [this, index] {
+         RenameEditor* editor = m_editor;
+@@ -484,6 +510,8 @@ void FolderView::pointerPressed(const ui::PointerEvent& event)
+     }
+ 
+     if (event.clickCount == 2 && event.button == ui::MouseButton::Left && m_pressedIndex >= 0) {
++        if (onAlternateActivation && onAlternateActivation(rowOf(m_pressedIndex),event.modifiers))
++            return;
+         if (onActivated)
+             onActivated(rowOf(m_pressedIndex));
+         else
+diff --git a/src/views/folderview.h b/src/views/folderview.h
+index af2583e..27f648d 100644
+--- a/src/views/folderview.h
++++ b/src/views/folderview.h
+@@ -19,6 +19,7 @@
+ namespace cutefish::ui {
+ class DropOffer;
+ class HeaderBackdrop;
++class ConfirmDialog;
+ }
+ 
+ namespace fm {
+@@ -113,6 +114,7 @@ public:
+     }
+     // A double click on an item, instead of opening the selection; its model row.
+     std::function<void(int row)> onActivated;
++    std::function<bool(int row, uint32_t modifiers)> onAlternateActivation;
+     // A key the view does not take.
+     std::function<bool(const ui::KeyEvent&)> onKeyPressed;
+     base::Signal<> currentIndexChanged;
+@@ -263,6 +265,7 @@ private:
+     std::shared_ptr<Drop> m_drop;
+ 
+     RenameEditor* m_editor = nullptr;
++    std::unique_ptr<ui::ConfirmDialog> m_extensionDialog;
+     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+     std::vector<base::Subscription> m_subscriptions;
+ };
+diff --git a/src/views/folderwindow.cpp b/src/views/folderwindow.cpp
+index f88b36d..3423835 100644
+--- a/src/views/folderwindow.cpp
++++ b/src/views/folderwindow.cpp
+@@ -3,6 +3,11 @@
+ 
+ #include "views/colors.h"
+ #include "views/folderwindow.h"
++#include "views/browseroptions.h"
++#include "core/thumbnails.h"
++#include "base/thread_pool.h"
++#include <sys/statvfs.h>
++#include <chrono>
+ #include "core/preferences.h"
+ #include "core/standardfolders.h"
+ #include "model/places.h"
+@@ -301,6 +306,19 @@ public:
+         title->setWeight(700);
+         title->setElide(ui::Label::Elide::Middle);
+         title->setVisible(false);
++        actions = addChild<ui::HeaderButtonGroup>();
++        more = actions->addButton("menu");
++        more->setToolTip(tr("Toolbar actions"));
++        for (const auto& [name, flag] : std::vector<std::pair<std::string,int>>{
++                {tr("New Folder"), Preferences::NewFolder}, {tr("Info"), Preferences::Info},
++                {tr("Terminal"), Preferences::Terminal}, {tr("Preview"), Preferences::PreviewAction},
++                {tr("Connect"), Preferences::Connect}}) {
++            auto* button = addChild<ui::DialogButton>(name);
++            button->onClicked = [this, flag] { if (onAction) onAction(flag); };
++            button->setVisible(false);
++            actionButtons.emplace_back(flag, button);
++        }
++        actions->setVisible(false);
+     }
+ 
+     void setTitleOnly(bool titleOnly)
+@@ -311,6 +329,10 @@ public:
+         viewMode->setVisible(!titleOnly);
+         searchPlate->setVisible(!titleOnly);
+         title->setVisible(titleOnly);
++        if (titleOnly) {
++            actions->setVisible(false);
++            for (const auto& [flag, button] : actionButtons) button->setVisible(false);
++        }
+         requestLayout();
+     }
+ 
+@@ -322,6 +344,10 @@ public:
+     ui::HeaderButtonGroup* searchPlate;
+     ui::HeaderButton* search;
+     ui::Label* title;
++    ui::HeaderButtonGroup* actions;
++    ui::HeaderButton* more;
++    std::function<void(int)> onAction;
++    std::vector<std::pair<int, ui::DialogButton*>> actionButtons;
+     double sidebarWidth = SideBar::kDefaultWidth;
+ 
+ protected:
+@@ -331,7 +357,7 @@ protected:
+             layoutTitle();
+             return;
+         }
+-        double x = sidebarWidth + kNavigationStart;
++        double x = std::max(sidebarWidth + kNavigationStart, m_header->leadingInset() + kSmallSpacing);
+         const double right = geometry().width;
+         // The plate is centred on the window controls' line.
+         const ui::SizeF plate = navigation->sizeHint();
+@@ -348,7 +374,26 @@ protected:
+         const double viewModeX = searchX - ui::window_controls::kSpacing - viewModeSize.width;
+         viewMode->setGeometry({viewModeX, kButtonsTopMargin + (kButtonSize - viewModeSize.height) / 2,
+                                viewModeSize.width, viewModeSize.height});
+-        const double pathEnd = viewModeX - ui::window_controls::kSpacing;
++        double pathEnd = viewModeX - ui::window_controls::kSpacing;
++        const int flags = Preferences::instance().toolbarActions();
++        double directWidth = 0;
++        for (const auto& [flag, button] : actionButtons)
++            if (flags & flag) directWidth += button->sizeHint().width + kSmallSpacing;
++        const bool direct = flags && pathEnd - x >= directWidth + 120;
++        actions->setVisible(flags && !direct);
++        if (flags && !direct) {
++            const auto hint = actions->sizeHint();
++            pathEnd -= hint.width + kSmallSpacing;
++            actions->setGeometry({pathEnd+kSmallSpacing, kButtonsTopMargin+(kButtonSize-hint.height)/2, hint.width,hint.height});
++        }
++        for (auto it=actionButtons.rbegin(); it!=actionButtons.rend(); ++it) {
++            const bool shown = direct && (flags & it->first);
++            it->second->setVisible(shown);
++            if (!shown) continue;
++            const double w = it->second->sizeHint().width;
++            pathEnd -= w+kSmallSpacing;
++            it->second->setGeometry({pathEnd+kSmallSpacing,kButtonsTopMargin+2,w,kButtonSize-4});
++        }
+         pathBar->setGeometry({x, kButtonsTopMargin, std::max(0.0, pathEnd - x), kButtonSize});
+     }
+ 
+@@ -431,8 +476,14 @@ public:
+                 text = trn("{n} result", "{n} results", uint64_t(count));
+             else
+                 text = trn("{n} item", "{n} items", uint64_t(count));
+-            if (status->text() != text)
+-                status->setText(text);
++            m_statusText = text;
++            updateCapacity(model);
++            applyStatus();
++        }
++        if (!m_statusShown) {
++            m_capacityJob = {};
++            m_capacityPath.clear();
++            m_capacity.clear();
+         }
+         requestLayout();
+         requestPaint();
+@@ -471,6 +522,39 @@ private:
+     bool m_pathShown = false;
+     bool m_statusShown = false;
+     std::string m_pathUrl;
++    std::string m_statusText, m_capacityPath, m_capacity;
++    base::Job m_capacityJob;
++    std::chrono::steady_clock::time_point m_capacityTime;
++    void applyStatus() {
++        const std::string label = m_capacity.empty() ? m_statusText : m_statusText + "  •  " + m_capacity;
++        if (status->text() != label) status->setText(label);
++    }
++    void updateCapacity(const FolderModel& model) {
++        const std::string path = model.url();
++        if (!Preferences::instance().showFreeSpace() || !model.searchText().empty() ||
++            !path.starts_with('/') || thumbnails::isOnMount(path) ||
++            path.starts_with("/proc") || path.starts_with("/sys") || path.starts_with("/dev")) {
++            m_capacityJob = {};
++            m_capacityPath.clear();
++            m_capacity.clear();
++            return;
++        }
++        const auto now = std::chrono::steady_clock::now();
++        if (path == m_capacityPath && (m_capacityJob.isPending() || now - m_capacityTime < std::chrono::seconds(10)))
++            return;
++        if (path != m_capacityPath) m_capacity.clear();
++        m_capacityPath=path;
++        m_capacityTime=now;
++        m_capacityJob=base::runInThread([path] {
++            struct statvfs info {};
++            if (::statvfs(path.c_str(), &info) != 0) return std::string();
++            return formatSize(uint64_t(info.f_bavail)*uint64_t(info.f_frsize));
++        }, [this,path](std::string size) {
++            if (path!=m_capacityPath || !m_statusShown) return;
++            m_capacity=size.empty()? std::string() : format(tr("{size} available"),{{"size",size}});
++            applyStatus();
++        });
++    }
+ };
+ 
+ class FolderWindowRoot : public ui::View
+@@ -547,7 +631,10 @@ protected:
+         // The folder view keeps the width it has at the window's minimum size.
+         const double widest = std::max(SideBar::kMinimumWidth,
+                                        std::min(SideBar::kMaximumWidth, width - kMinimumContentWidth));
+-        const double left = standalone ? 0 : std::min(sidebarWidth, widest);
++        const bool showSidebar = !standalone && Preferences::instance().showSidebar();
++        sidebar->setVisible(showSidebar);
++        divider->setVisible(showSidebar);
++        const double left = showSidebar ? std::min(sidebarWidth, widest) : 0;
+         sidebar->setGeometry({0, 0, left, height});
+         row->sidebarWidth = left;
+         row->requestLayout();
+@@ -683,6 +770,9 @@ FolderWindow::FolderWindow(FileManagerHost* host, const FolderPage::Start& start
+     m_tabBar = m_root->tabBar;
+     m_back = m_root->row->back;
+     m_forward = m_root->row->forward;
++    m_root->row->viewMode->onModeSelected = [this](int mode) { chooseView(mode); };
++    m_root->row->onAction = [this](int flag) { runToolbarAction(flag); };
++    m_root->row->more->onClicked = [this] { showToolbarActions(); };
+     m_toast = std::make_unique<ui::Toast>(m_window.get());
+ 
+     m_back->onClicked = [this] {
+@@ -861,13 +951,18 @@ void FolderWindow::addShortcuts()
+         setCurrentTab((m_currentTab + tabCount() - 1) % std::max(1, tabCount()));
+     });
+     window.addShortcut(ui::ControlModifier, 'f', [this] { m_pathBar->openSearch(); });
+-    window.addShortcut(ui::ControlModifier, 'n', [this] {
+-        if (FolderPage* page = currentPage())
+-            page->model().openInNewWindow(page->currentUrl());
++    window.addShortcut(ui::ControlModifier, 'n', [this] { newBrowserWindow(); });
++    window.addShortcut(ui::ControlModifier, ',', [this] { showOptions(OptionsPage::Settings); });
++    window.addShortcut(ui::ControlModifier, 'j', [this] { showOptions(OptionsPage::View); });
++    window.addShortcut(ui::ControlModifier | ui::ShiftModifier, 'p', [this] { runToolbarAction(Preferences::PreviewAction); });
++    window.addShortcut(ui::ControlModifier | ui::AltModifier, 's', [] {
++        auto& p=Preferences::instance(); p.setShowSidebar(!p.showSidebar());
+     });
+     window.addShortcut(ui::ControlModifier | ui::ShiftModifier, 'g', [this] { m_pathBar->openEditor(); });
+-    window.addShortcut(ui::ControlModifier, '1', [] { Preferences::instance().setViewMethod(Preferences::Grid); });
+-    window.addShortcut(ui::ControlModifier, '2', [] { Preferences::instance().setViewMethod(Preferences::List); });
++    window.addShortcut(ui::ControlModifier, '1', [this] { chooseView(Preferences::Grid); });
++    window.addShortcut(ui::ControlModifier, '2', [this] { chooseView(Preferences::List); });
++    window.addShortcut(ui::ControlModifier, '3', [this] { chooseView(Preferences::Columns); });
++    window.addShortcut(ui::ControlModifier, '4', [this] { chooseView(Preferences::Gallery); });
+     window.addShortcut(ui::ControlModifier, '/', [] {
+         auto& preferences = Preferences::instance();
+         preferences.setShowStatusBar(!preferences.showStatusBar());
+@@ -1203,8 +1298,10 @@ void FolderWindow::syncNavigation()
+     FolderPage* page = currentPage();
+     if (!page)
+         return;
+-    for (const Tab& tab : m_tabs)
++    for (const Tab& tab : m_tabs) {
+         tab.page->setVisible(tab.page == page);
++        tab.page->refreshExtras();
++    }
+     m_pathBar->setFolderModel(&page->model());
+     if (!m_archivePassword)
+         m_archivePassword = std::make_unique<ArchivePasswordPrompt>();
+@@ -1241,7 +1338,7 @@ void FolderWindow::updateHeader()
+     FolderModel& model = page->model();
+     m_back->setEnabled(model.canGoBack());
+     m_forward->setEnabled(model.canGoForward());
+-    m_root->row->viewMode->updateMode(page->arrangement() != nullptr);
++    m_root->row->viewMode->updateMode(page->arrangement() != nullptr, page->viewMethod());
+ 
+     // A tab being dragged out or in keeps the bar up even with one tab, so
+     // it can be dragged back.
+@@ -1282,7 +1379,7 @@ void FolderWindow::updateBackground()
+ void FolderWindow::updateBlur()
+ {
+     const ui::SizeF size = m_window->size();
+-    const double left = m_root->standalone
++    const double left = m_root->standalone || !Preferences::instance().showSidebar()
+             ? 0
+             : (m_root->sidebar->geometry().width > 0 ? m_root->sidebar->geometry().width : m_root->sidebarWidth);
+     if (left <= 0 || size.width <= 0 || size.height <= 0) {
+@@ -1304,6 +1401,63 @@ void FolderWindow::showContextMenu(ui::PointF position)
+     m_menu->popup(m_window.get(), position);
+ }
+ 
++void FolderWindow::chooseView(int mode)
++{
++    if (auto* page=currentPage()) page->setViewMethod(mode);
++}
++void FolderWindow::newBrowserWindow()
++{
++    if (auto* page=currentPage()) {
++        const auto location=Preferences::instance().newWindowLocation();
++        page->model().openInNewWindow(location.empty() ? page->currentUrl() : FolderModel::resolve(location));
++    }
++}
++void FolderWindow::showOptions(OptionsPage options)
++{
++    if (m_kind != Kind::Browser) return;
++    if (m_optionsWindow) {
++        m_optionsWindow->activate();
++        return;
++    }
++    m_optionsWindow=browserOptions(m_window.get(),options,currentPage() ? currentPage()->currentUrl() : std::string(),[this] {
++        // A Wayland toplevel is unmapped when destroyed, not merely hidden.
++        // Defer destruction beyond the button's own event callback.
++        std::shared_ptr<ui::Window> gone(std::move(m_optionsWindow));
++        if (gone) {
++            gone->hide();
++            base::EventLoop::current()->post([gone]{});
++        }
++    });
++    m_optionsWindow->show();
++}
++void FolderWindow::runToolbarAction(int flag)
++{
++    auto* page=currentPage();
++    if (!page) return;
++    auto& model=page->model();
++    model.prepareContextMenu();
++    if (flag==Preferences::NewFolder && model.action("newFolder").enabled) model.newFolder();
++    else if (flag==Preferences::Info) model.openPropertiesDialog();
++    else if (flag==Preferences::Terminal) model.openInTerminal();
++    else if (flag==Preferences::Connect) m_sidebar->connectToServer();
++    else if (flag==Preferences::PreviewAction) {
++        auto& p=Preferences::instance(); p.setShowPreview(!p.showPreview());
++    }
++}
++void FolderWindow::showToolbarActions()
++{
++    m_menu=std::make_unique<ui::Menu>();
++    const int mask=Preferences::instance().toolbarActions();
++    for (const auto& [label, flag] : std::vector<std::pair<std::string,int>>{
++            {tr("New Folder"), Preferences::NewFolder},{tr("Get Info"), Preferences::Info},
++            {tr("Open in Terminal"), Preferences::Terminal},{tr("Preview"), Preferences::PreviewAction},
++            {tr("Connect to Server"), Preferences::Connect}}) {
++        if (mask & flag) m_menu->addItem(label, [this,flag]{ runToolbarAction(flag); });
++    }
++    auto* more=m_root->row->more;
++    m_menu->popup(m_window.get(),more->mapToWindow({0,more->geometry().height}));
++}
++
+ void FolderWindow::showAbout()
+ {
+     if (m_aboutDialog) {
+@@ -1377,13 +1531,17 @@ void FolderWindow::buildMainMenu()
+     ui::Menu* application = m_mainMenu->addSubmenu(tr("Files"));
+     application->setRole(ui::MenuRole::Application);
+     application->addItem(tr("About Files"), [this] { showAbout(); });
++    if (m_kind==Kind::Browser) {
++        const auto settings=application->addItem(tr("Settings…"),[this]{ showOptions(OptionsPage::Settings); });
++        application->setItemKeyEquivalent(settings,",",control);
++    }
+     application->addSeparator();
+     application->addItem(tr("Hide Files"), [this] { m_window->hideApplication(); });
+ 
+     // A disk image's window has no tabs, path bar or search field.
+     const bool browser = m_kind == Kind::Browser;
+     ui::Menu* file = m_mainMenu->addSubmenu(tr("File"));
+-    const size_t newWindow = file->addItem(tr("New Window"), onPage([](FolderPage& page) { page.model().openInNewWindow(page.currentUrl()); }));
++    const size_t newWindow = file->addItem(tr("New Window"), [this] { newBrowserWindow(); });
+     if (browser) {
+         file->setItemKeyEquivalent(newWindow, "n", control);
+         const size_t newTabRow = file->addItem(tr("New Tab"), onPage([this](FolderPage& page) { openTab(page.currentUrl()); }));
+@@ -1448,13 +1606,25 @@ void FolderWindow::buildMainMenu()
+     edit->onAboutToShow = prepare;
+ 
+     ui::Menu* view = m_mainMenu->addSubmenu(tr("View"));
+-    const size_t icons = view->addItem(tr("as Icons"), [] { Preferences::instance().setViewMethod(Preferences::Grid); });
+-    const size_t list = view->addItem(tr("as List"), [] { Preferences::instance().setViewMethod(Preferences::List); });
++    const size_t icons = view->addItem(tr("as Icons"), [this] { chooseView(Preferences::Grid); });
++    const size_t list = view->addItem(tr("as List"), [this] { chooseView(Preferences::List); });
++    std::optional<size_t> columnRow, galleryRow, sidebarRow, previewRow;
+     std::optional<size_t> pathRow;
+     std::optional<size_t> statusRow;
+     if (browser) {
+         view->setItemKeyEquivalent(icons, "1", control);
+         view->setItemKeyEquivalent(list, "2", control);
++        columnRow=view->addItem(tr("as Columns"),[this]{ chooseView(Preferences::Columns); });
++        galleryRow=view->addItem(tr("as Gallery"),[this]{ chooseView(Preferences::Gallery); });
++        view->setItemKeyEquivalent(*columnRow,"3",control);
++        view->setItemKeyEquivalent(*galleryRow,"4",control);
++        const auto opts=view->addItem(tr("Show View Options"),[this]{ showOptions(OptionsPage::View); });
++        view->setItemKeyEquivalent(opts,"j",control);
++        view->addItem(tr("Customize Toolbar…"),[this]{ showOptions(OptionsPage::Toolbar); });
++        sidebarRow=view->addItem(tr("Show Sidebar"),[]{ auto& p=Preferences::instance();p.setShowSidebar(!p.showSidebar()); });
++        view->setItemKeyEquivalent(*sidebarRow,"s",control|alt);
++        previewRow=view->addItem(tr("Show Preview"),[this]{ runToolbarAction(Preferences::PreviewAction); });
++        view->setItemKeyEquivalent(*previewRow,"p",control|shift);
+         view->addSeparator();
+         pathRow = view->addItem(tr("Show Path Bar"), [] {
+             auto& preferences = Preferences::instance();
+@@ -1474,11 +1644,16 @@ void FolderWindow::buildMainMenu()
+     view->addSeparator();
+     const size_t refresh = view->addItem(tr("Refresh"), onPage([](FolderPage& page) { page.model().refresh(); }));
+     view->setItemKeyEquivalent(refresh, "F5", 0);
+-    view->onAboutToShow = [prepare, view, icons, list, hidden, pathRow, statusRow] {
++    view->onAboutToShow = [this, prepare, view, icons, list, hidden, pathRow, statusRow, columnRow, galleryRow, sidebarRow, previewRow] {
+         prepare();
+         const Preferences& preferences = Preferences::instance();
+-        view->setItemChecked(icons, preferences.viewMethod() == Preferences::Grid);
+-        view->setItemChecked(list, preferences.viewMethod() == Preferences::List);
++        const int mode=currentPage()?currentPage()->viewMethod():preferences.viewMethod();
++        view->setItemChecked(icons, mode==Preferences::Grid);
++        view->setItemChecked(list, mode==Preferences::List);
++        if (columnRow) view->setItemChecked(*columnRow,mode==Preferences::Columns);
++        if (galleryRow) view->setItemChecked(*galleryRow,mode==Preferences::Gallery);
++        if (sidebarRow) view->setItemText(*sidebarRow,preferences.showSidebar()?tr("Hide Sidebar"):tr("Show Sidebar"));
++        if (previewRow) view->setItemText(*previewRow,preferences.showPreview()?tr("Hide Preview"):tr("Show Preview"));
+         if (pathRow)
+             view->setItemText(*pathRow, preferences.showPathBar() ? tr("Hide Path Bar") : tr("Show Path Bar"));
+         if (statusRow)
+@@ -1493,14 +1668,15 @@ void FolderWindow::buildMainMenu()
+         FolderPage* page = currentPage();
+         const bool trash = page && page->model().isTrash();
+         Preferences& preferences = Preferences::instance();
+-        const int sortMode = trash ? preferences.trashSortMode() : preferences.sortMode();
++        const auto url=page?page->currentUrl():std::string();
++        const int sortMode = trash ? preferences.trashSortMode() : preferences.optionsFor(url).sort;
+         const auto sortItem = [&](const std::string& text, int mode) {
+-            const size_t index = sort->addItem(text, [trash, mode] {
++            const size_t index = sort->addItem(text, [trash, mode, url] {
+                 Preferences& preferences = Preferences::instance();
+                 if (trash)
+                     preferences.setTrashSort(mode, preferences.trashSortDesc());
+                 else
+-                    preferences.setSort(mode, preferences.sortDesc());
++                    preferences.setSortFor(url,mode,preferences.optionsFor(url).descending);
+             });
+             sort->setItemChecked(index, sortMode == mode);
+         };
+diff --git a/src/views/folderwindow.h b/src/views/folderwindow.h
+index 24c8caa..5b202d2 100644
+--- a/src/views/folderwindow.h
++++ b/src/views/folderwindow.h
+@@ -31,6 +31,7 @@ namespace fm {
+ class FolderWindowRoot;
+ class PathBar;
+ class SideBar;
++enum class OptionsPage;
+ 
+ // What a browser window asks of the process: other windows and the dialogs.
+ class FileManagerHost
+@@ -130,6 +131,11 @@ private:
+     // The menus the menu bar shows while the window is active.
+     void buildMainMenu();
+     void showAbout();
++    void showOptions(OptionsPage page);
++    void newBrowserWindow();
++    void runToolbarAction(int flag);
++    void showToolbarActions();
++    void chooseView(int mode);
+     double headerHeight() const;
+     void addShortcuts();
+ 
+@@ -161,6 +167,7 @@ private:
+     std::unique_ptr<ui::Menu> m_menu;
+     std::unique_ptr<ui::Toast> m_toast;
+     std::unique_ptr<ui::AboutDialog> m_aboutDialog;
++    std::unique_ptr<ui::Window> m_optionsWindow;
+     std::unique_ptr<class ArchivePasswordPrompt> m_archivePassword;
+     std::vector<base::Subscription> m_pageSubscriptions;
+     std::vector<base::Subscription> m_subscriptions;
+diff --git a/src/views/gridview.cpp b/src/views/gridview.cpp
+index 6d62348..82a3a4a 100644
+--- a/src/views/gridview.cpp
++++ b/src/views/gridview.cpp
+@@ -183,7 +183,7 @@ FolderGridView::FolderGridView(FolderModel& model)
+     : IconGridView(model)
+ {
+     setName("FolderGridView");
+-    m_iconSize = Preferences::instance().gridIconSize();
++    m_iconSize = Preferences::instance().optionsFor(model.url()).iconSize;
+     updateMetrics();
+ }
+ 
+@@ -198,11 +198,20 @@ void FolderGridView::setIconSize(double size)
+ {
+     if (m_iconSize == size || m_arrangement)
+         return;
++    auto& preferences = Preferences::instance();
++    auto options = preferences.optionsFor(model().url());
++    options.iconSize = size;
++    preferences.setOptions(model().url(), options);
++    applyIconSize(size);
++}
++
++void FolderGridView::applyIconSize(double size)
++{
++    if (m_arrangement || m_iconSize == size) return;
+     m_iconSize = size;
+-    Preferences::instance().setGridIconSize(size);
+     requestLayout();
++    requestPaint();
+ }
+-
+ void FolderGridView::increaseIconSize()
+ {
+     const double maximum = Preferences::instance().maximumIconSize();
+@@ -221,7 +230,7 @@ void FolderGridView::setArrangement(std::shared_ptr<const ArrangedFolder> arrang
+         return;
+     m_arrangement = std::move(arrangement);
+     m_iconSize = m_arrangement && m_arrangement->layout.iconSize > 0 ? m_arrangement->layout.iconSize
+-                                                                      : Preferences::instance().gridIconSize();
++                                                                      : Preferences::instance().optionsFor(model().url()).iconSize;
+     m_arrangedCells.clear();
+     recycleItems([](int) { return false; });
+     requestLayout();
+diff --git a/src/views/gridview.h b/src/views/gridview.h
+index 67eafc9..e97df37 100644
+--- a/src/views/gridview.h
++++ b/src/views/gridview.h
+@@ -57,6 +57,7 @@ public:
+     ~FolderGridView() override;
+ 
+     void setIconSize(double size);
++    void applyIconSize(double size);
+     // Null for the plain grid.
+     void setArrangement(std::shared_ptr<const ArrangedFolder> arrangement);
+     const ArrangedFolder* arrangement() const { return m_arrangement.get(); }
+diff --git a/src/views/listview.cpp b/src/views/listview.cpp
+index a4b5b7b..f70a238 100644
+--- a/src/views/listview.cpp
++++ b/src/views/listview.cpp
+@@ -52,17 +52,19 @@ bool ListColumns::showOrigin() const
+ 
+ bool ListColumns::showDate() const
+ {
+-    return (!trash || showOrigin()) && availableWidth >= originRequired(*this) + dateWidth;
++    return (trash || (shown & 1)) && (!trash || showOrigin()) && availableWidth >= originRequired(*this) + dateWidth;
+ }
+ 
+ bool ListColumns::showSize() const
+ {
+-    return showDate() && availableWidth >= originRequired(*this) + dateWidth + sizeWidth;
++    return (trash || (shown & 2)) && (!(trash || (shown & 1)) || showDate())
++        && availableWidth >= originRequired(*this) + (showDate() ? dateWidth : 0) + sizeWidth;
+ }
+ 
+ bool ListColumns::showType() const
+ {
+-    return !trash && showSize() && availableWidth >= minimumNameWidth + dateWidth + sizeWidth + typeWidth;
++    return !trash && (shown & 4) && (!(shown & 2) || showSize()) && (!(shown & 1) || showDate())
++        && availableWidth >= minimumNameWidth + (showDate() ? dateWidth : 0) + (showSize() ? sizeWidth : 0) + typeWidth;
+ }
+ 
+ double ListColumns::nameWidth() const
+@@ -609,6 +611,13 @@ FolderListView::FolderListView(FolderModel& model)
+ 
+ FolderListView::~FolderListView() = default;
+ 
++void FolderListView::setVisibleColumns(int mask)
++{
++    if (m_columns.shown == (mask & 7)) return;
++    m_columns.shown = mask & 7;
++    requestLayout();
++    requestPaint();
++}
+ void FolderListView::loadColumns()
+ {
+     const Preferences& preferences = Preferences::instance();
+@@ -627,14 +636,15 @@ void FolderListView::sortBy(int mode)
+ {
+     Preferences& preferences = Preferences::instance();
+     const bool trash = m_columns.trash;
+-    const int current = trash ? preferences.trashSortMode() : preferences.sortMode();
+-    const bool currentDesc = trash ? preferences.trashSortDesc() : preferences.sortDesc();
++    const auto options = preferences.optionsFor(model().url());
++    const int current = trash ? preferences.trashSortMode() : options.sort;
++    const bool currentDesc = trash ? preferences.trashSortDesc() : options.descending;
+     // Newest first is the useful default for dates.
+     const bool descending = current == mode ? !currentDesc : mode == m_columns.dateSortMode();
+     if (trash)
+         preferences.setTrashSort(mode, descending);
+     else
+-        preferences.setSort(mode, descending);
++        preferences.setSortFor(model().url(), mode, descending);
+ }
+ 
+ void FolderListView::setColumnWidth(int column, double width, bool save)
+diff --git a/src/views/listview.h b/src/views/listview.h
+index 678d448..7103dfe 100644
+--- a/src/views/listview.h
++++ b/src/views/listview.h
+@@ -19,6 +19,7 @@ struct ListColumns
+ {
+     double availableWidth = 0;
+     bool trash = false;
++    int shown = 7;
+     double originWidth = 200;
+     double dateWidth = 180;
+     double sizeWidth = 96;
+@@ -58,6 +59,7 @@ public:
+     double headerHeight() const override;
+     const ListColumns& columns() const { return m_columns; }
+     void sortBy(int mode);
++    void setVisibleColumns(int mask);
+     void setColumnWidth(int column, double width, bool save);
+ 
+     void revealIndex(int index) override;
+diff --git a/src/views/sidebar.cpp b/src/views/sidebar.cpp
+index c5da3b9..42e7c2b 100644
+--- a/src/views/sidebar.cpp
++++ b/src/views/sidebar.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+ #include "views/sidebar.h"
++#include "core/preferences.h"
+ #include "core/drop.h"
+ #include "dialogs/serverdialogs.h"
+ #include "dialogs/unlockdialog.h"
+@@ -55,6 +56,16 @@ static int deviceRow(const PlacesModel& places, const std::string& udi)
+ 
+ // The places: every length on the
+ // device grid, so no row lands on half a pixel at a fractional scale.
++static bool placeVisible(const PlacesModel::Place& place)
++{
++    const int mask = Preferences::instance().sidebarSections();
++    if (place.category == "Internal Drives") return mask & Preferences::Internal;
++    if (place.category == "Locations") return mask & Preferences::Locations;
++    if (place.category == "Network") return mask & Preferences::Network;
++    if (place.url.starts_with("trash:")) return mask & Preferences::Trash;
++    return true;
++}
++
+ class SidebarList : public ui::View
+ {
+ public:
+@@ -76,6 +87,7 @@ public:
+         double y = snap(32);
+         std::string category = "Favorites";
+         for (int i = 0; i < places.count(); ++i) {
++            if (!placeVisible(places.at(i))) continue;
+             if (places.at(i).category != category) {
+                 category = places.at(i).category;
+                 // An unnamed section takes no room.
+@@ -181,6 +193,16 @@ protected:
+         for (int i = 0; i < places.count() && size_t(i) < m_rows.size(); ++i) {
+             const PlacesModel::Place& place = places.at(i);
+             Row& row = m_rows[size_t(i)];
++            const bool visible = placeVisible(place);
++            row.icon->setVisible(visible);
++            row.label->setVisible(visible);
++            if (!visible) {
++                row.rect = {};
++                row.ejectVisible = false;
++                row.eject->setVisible(false);
++                row.section->setVisible(false);
++                continue;
++            }
+             if (place.category != category && !place.category.empty()) {
+                 category = place.category;
+                 styleSection(row.section);
+@@ -241,6 +263,7 @@ protected:
+         const double inset = sideInset();
+         for (int i = 0; i < places.count() && size_t(i) < m_rows.size(); ++i) {
+             const Row& row = m_rows[size_t(i)];
++            if (!placeVisible(places.at(i))) continue;
+             const bool checked = i == m_selected;
+             const bool dropTarget = i == m_dropTargetRow;
+             const bool rejected = i == m_dropRejectedRow;
+@@ -555,6 +578,10 @@ SideBar::SideBar(double headerHeight)
+     m_scroll = addChild<ui::ScrollView>();
+     m_list = m_scroll->setContent<SidebarList>(this);
+ 
++    m_subscriptions.push_back(Preferences::instance().changed.connect([this] {
++        m_list->requestLayout();
++        m_scroll->requestLayout();
++    }));
+     m_subscriptions.push_back(m_places->changed.connect([this] {
+         m_list->rebuild();
+         updateSelection(m_selectedPath);
+diff --git a/src/views/viewmodebuttons.cpp b/src/views/viewmodebuttons.cpp
+index 584965d..5bd864d 100644
+--- a/src/views/viewmodebuttons.cpp
++++ b/src/views/viewmodebuttons.cpp
+@@ -40,6 +40,15 @@ public:
+                 m_outline.moveTo(-2.5, y);
+                 m_outline.lineTo(5.5, y);
+             }
++        } else if (mode == Preferences::Columns) {
++            for (double x : {-6.,-2.,2.}) {
++                m_outline.moveTo(x,-5); m_outline.lineTo(x,5);
++                m_outline.lineTo(x+3,5); m_outline.lineTo(x+3,-5);m_outline.lineTo(x,-5);
++            }
++        } else if (mode == Preferences::Gallery) {
++            m_outline.moveTo(-6,-5);m_outline.lineTo(6,-5);m_outline.lineTo(6,2);
++            m_outline.lineTo(-6,2);m_outline.lineTo(-6,-5);
++            for(double x:{-6.,-2.,2.}) {m_outline.moveTo(x,5);m_outline.lineTo(x+3,5);}
+         }
+     }
+ 
+@@ -98,11 +107,18 @@ ViewModeButtons::ViewModeButtons()
+     m_icons->setName("iconsButton");
+     m_list = addChild<ViewModeButton>(Preferences::List);
+     m_list->setName("listButton");
+-    m_icons->onClicked = [this] {
+-        if (!m_icons->isChecked())
+-            Preferences::instance().setViewMethod(Preferences::Grid);
++    m_columns = addChild<ViewModeButton>(Preferences::Columns);
++    m_columns->setName("columnButton");
++    m_gallery = addChild<ViewModeButton>(Preferences::Gallery);
++    m_gallery->setName("galleryButton");
++    auto choose = [this](int mode) {
++        if (onModeSelected) onModeSelected(mode);
++        else Preferences::instance().setViewMethod(mode);
+     };
+-    m_list->onClicked = [] { Preferences::instance().setViewMethod(Preferences::List); };
++    m_icons->onClicked = [choose] { choose(Preferences::Grid); };
++    m_list->onClicked = [choose] { choose(Preferences::List); };
++    m_columns->onClicked = [choose] { choose(Preferences::Columns); };
++    m_gallery->onClicked = [choose] { choose(Preferences::Gallery); };
+     retranslate();
+ }
+ 
+@@ -110,19 +126,24 @@ void ViewModeButtons::retranslate()
+ {
+     m_icons->setToolTip(tr("as Icons"));
+     m_list->setToolTip(tr("as List"));
++    m_columns->setToolTip(tr("as Columns"));
++    m_gallery->setToolTip(tr("as Gallery"));
+ }
+ 
+-void ViewModeButtons::updateMode(bool arranged)
++void ViewModeButtons::updateMode(bool arranged, int mode)
+ {
+-    const bool listMode = !arranged && Preferences::instance().viewMethod() == Preferences::List;
+-    m_icons->setChecked(!listMode);
+-    m_list->setChecked(listMode);
++    m_icons->setChecked(arranged || mode == Preferences::Grid);
++    m_list->setChecked(!arranged && mode == Preferences::List);
++    m_columns->setChecked(!arranged && mode == Preferences::Columns);
++    m_gallery->setChecked(!arranged && mode == Preferences::Gallery);
+     m_list->setEnabled(!arranged);
++    m_columns->setEnabled(!arranged);
++    m_gallery->setEnabled(!arranged);
+ }
+ 
+ ui::SizeF ViewModeButtons::sizeHint() const
+ {
+-    return {2 * kItemWidth + 2 * kEndPadding, kHeight};
++    return {4 * kItemWidth + 2 * kEndPadding, kHeight};
+ }
+ 
+ ui::RectF ViewModeButtons::visualRect() const
+@@ -134,6 +155,8 @@ void ViewModeButtons::layout()
+ {
+     m_icons->setGeometry({kEndPadding, 0, kItemWidth, kHeight});
+     m_list->setGeometry({kEndPadding + kItemWidth, 0, kItemWidth, kHeight});
++    m_columns->setGeometry({kEndPadding + 2*kItemWidth, 0, kItemWidth, kHeight});
++    m_gallery->setGeometry({kEndPadding + 3*kItemWidth, 0, kItemWidth, kHeight});
+ }
+ 
+ void ViewModeButtons::paint(ui::Painter& painter)
+diff --git a/src/views/viewmodebuttons.h b/src/views/viewmodebuttons.h
+index d944037..d169a45 100644
+--- a/src/views/viewmodebuttons.h
++++ b/src/views/viewmodebuttons.h
+@@ -6,6 +6,7 @@
+ #include "core/common.h"
+ 
+ #include "ui/view.h"
++#include <functional>
+ 
+ namespace cutefish::ui {
+ class HeaderButton;
+@@ -19,7 +20,8 @@ public:
+     ViewModeButtons();
+ 
+     void retranslate();
+-    void updateMode(bool arranged);
++    void updateMode(bool arranged, int mode);
++    std::function<void(int)> onModeSelected;
+     ui::SizeF sizeHint() const override;
+     ui::RectF visualRect() const override;
+ 
+@@ -30,6 +32,8 @@ protected:
+ private:
+     ui::HeaderButton* m_icons;
+     ui::HeaderButton* m_list;
++    ui::HeaderButton* m_columns;
++    ui::HeaderButton* m_gallery;
+ };
+ 
+ } // namespace fm
+diff --git a/tests/header_test.cpp b/tests/header_test.cpp
+index 0838d4b..893018a 100644
+--- a/tests/header_test.cpp
++++ b/tests/header_test.cpp
+@@ -151,14 +151,18 @@ TEST(HeaderTest, OptionalFooterTracksTheActiveFolderAndSelection)
+     auto& preferences = fm::Preferences::instance();
+     const bool oldPath = preferences.showPathBar();
+     const bool oldStatus = preferences.showStatusBar();
++    const bool oldCapacity = preferences.showFreeSpace();
+     struct Restore {
+         bool path;
+         bool status;
++        bool capacity;
+         ~Restore() {
+             fm::Preferences::instance().setShowPathBar(path);
+             fm::Preferences::instance().setShowStatusBar(status);
++            fm::Preferences::instance().setShowFreeSpace(capacity);
+         }
+-    } restore {oldPath, oldStatus};
++    } restore {oldPath, oldStatus, oldCapacity};
++    preferences.setShowFreeSpace(false);
+     preferences.setShowPathBar(false);
+     preferences.setShowStatusBar(false);
+     fmtest::TemporaryDir directory;
+@@ -370,3 +374,81 @@ TEST(HeaderTest, LanguageChangeKeepsWhereTheUserWas)
+     EXPECT_EQ(findView(view, "renameEditor"), editor);
+     EXPECT_EQ(field->text(), "draft.txt");
+ }
++
++TEST(HeaderTest, AdvancedPreferencesPersistAndFolderOverridesAreIndependent)
++{
++    fmtest::TemporaryDir directory;
++    ASSERT_TRUE(directory.isValid());
++    const auto config = directory.filePath("advanced.conf");
++    const std::string a = directory.filePath("A"), b = directory.filePath("B");
++    {
++        fm::Preferences p(config);
++        auto options=p.optionsFor(a);
++        options.mode=fm::Preferences::Columns;
++        options.iconSize=96;
++        options.columns=2;
++        options.sort=fm::Preferences::Size;
++        p.setFolderOptions(a,options);
++        p.setViewMethod(fm::Preferences::Gallery);
++        p.setShowSidebar(false);
++        p.setToolbarActions(fm::Preferences::NewFolder | fm::Preferences::Info);
++        p.setSidebarSections(fm::Preferences::Internal);
++        p.setShowFreeSpace(false);
++        p.setNewWindowLocation("~");
++        p.setShowExtensions(false);
++        p.setWarnExtension(false);
++        p.setAlternateOpenInTab(false);
++        EXPECT_EQ(p.optionsFor(a).mode,fm::Preferences::Columns);
++        EXPECT_EQ(p.optionsFor(b).mode,fm::Preferences::Gallery);
++    }
++    fm::Preferences p(config);
++    EXPECT_EQ(p.optionsFor(a).mode,fm::Preferences::Columns);
++    EXPECT_EQ(p.optionsFor(a).iconSize,96);
++    EXPECT_EQ(p.optionsFor(a).columns,2);
++    EXPECT_EQ(p.optionsFor(a).sort,fm::Preferences::Size);
++    EXPECT_EQ(p.optionsFor(b).mode,fm::Preferences::Gallery);
++    EXPECT_FALSE(p.showSidebar());
++    EXPECT_FALSE(p.showFreeSpace());
++    EXPECT_FALSE(p.showExtensions());
++    EXPECT_FALSE(p.warnExtension());
++    EXPECT_FALSE(p.alternateOpenInTab());
++    EXPECT_EQ(p.newWindowLocation(),"~");
++    EXPECT_EQ(p.toolbarActions(),fm::Preferences::NewFolder | fm::Preferences::Info);
++    EXPECT_EQ(p.sidebarSections(),fm::Preferences::Internal);
++    p.clearFolderOptions(a);
++    EXPECT_FALSE(p.hasFolderOptions(a));
++    EXPECT_EQ(p.optionsFor(a).mode,fm::Preferences::Gallery);
++}
++
++TEST(HeaderTest, BrowserExtraModesReuseTheCurrentFolder)
++{
++    auto& p=fm::Preferences::instance();
++    const int previous=p.viewMethod();
++    struct Restore {int mode; ~Restore(){fm::Preferences::instance().setViewMethod(mode);}} restore{previous};
++    p.setViewMethod(fm::Preferences::Grid);
++    fmtest::TemporaryDir directory;
++    ASSERT_TRUE(directory.isValid());
++    ASSERT_TRUE(fmtest::writeFile(directory.filePath("sample.txt")));
++    WindowHost host;
++    fm::FolderPage::Start start;
++    start.url=base::url::fromLocalFile(directory.path());
++    fm::FolderWindow folder(&host,start,{900,620});
++    folder.show();
++    ASSERT_TRUE(runUntil(s_app->loop(),[&]{return folder.currentPage()->model().status()==fm::FolderModel::Status::Ready;}));
++    auto* page=folder.currentPage();
++    page->setViewMethod(fm::Preferences::Columns);
++    folder.window().grab();
++    EXPECT_EQ(page->viewMethod(),fm::Preferences::Columns);
++    EXPECT_NE(findView(folder.window().contentView(),"columnParent"),nullptr);
++    EXPECT_EQ(page->model().count(),1);
++    page->setViewMethod(fm::Preferences::Gallery);
++    folder.window().grab();
++    EXPECT_EQ(page->viewMethod(),fm::Preferences::Gallery);
++    auto* summary=findView(folder.window().contentView(),"fileSummary");
++    ASSERT_NE(summary,nullptr);
++    EXPECT_TRUE(summary->isVisible());
++    EXPECT_EQ(page->model().count(),1);
++    page->setViewMethod(fm::Preferences::Grid);
++    folder.window().grab();
++    EXPECT_EQ(page->viewMethod(),fm::Preferences::Grid);
++}
