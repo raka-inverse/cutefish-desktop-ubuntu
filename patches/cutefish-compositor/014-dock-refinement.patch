@@ -1,0 +1,364 @@
+diff --git a/src/shell/dock/dock_icon.cpp b/src/shell/dock/dock_icon.cpp
+index 1d2d84e..fca4319 100644
+--- a/src/shell/dock/dock_icon.cpp
++++ b/src/shell/dock/dock_icon.cpp
+@@ -666,7 +666,16 @@ void DockIcon::paint(ui::Painter &painter)
+     if (m_dragHidden)
+         return;
+     if (isDotShown() && m_dotRect.width > 0) {
+-        painter.drawSmoothRectangle(m_dotRect, m_dotRect.width / 2, ui::Theme::current().text);
++        // A thin contrasting halo keeps the running marker readable even
++        // when a clear Dock crosses wallpaper of the same colour as its dot.
++        const ui::Theme &theme = ui::Theme::current();
++        const double halo = std::clamp(m_dotRect.width * 0.2, 0.5, 1.0);
++        const ui::RectF outline {m_dotRect.x - halo, m_dotRect.y - halo,
++                                 m_dotRect.width + 2 * halo, m_dotRect.height + 2 * halo};
++        const ui::Color contrast = theme.darkMode ? ui::Color {0, 0, 0, 170}
++                                                  : ui::Color {255, 255, 255, 190};
++        painter.drawSmoothRectangle(outline, outline.width / 2, contrast);
++        painter.drawSmoothRectangle(m_dotRect, m_dotRect.width / 2, theme.text);
+     }
+ }
+ 
+diff --git a/src/shell/dock/dock_model.cpp b/src/shell/dock/dock_model.cpp
+index b3ffdb3..73fe79b 100644
+--- a/src/shell/dock/dock_model.cpp
++++ b/src/shell/dock/dock_model.cpp
+@@ -18,6 +18,7 @@
+ #include "shell/common/task_windows.h"
+ #include "shell/common/text_match.h"
+ #include "shell/dock/dock_settings.h"
++#include "shell/dock/dock_selection.h"
+ #include "ui/icon.h"
+ #include "ui/theme.h"
+ 
+@@ -264,16 +265,11 @@ void DockModel::clicked(const std::string &id)
+ 
+     if (item->windows.empty()) {
+         openNewInstance(item->id);
+-    } else if (unhide(item)) {
+-        if (item->currentActive >= item->windows.size())
+-            item->currentActive = 0;
+-        m_windows.activate(item->windows[item->currentActive]);
+-    } else if (item->windows.size() > 1) {
+-        if (++item->currentActive == item->windows.size())
+-            item->currentActive = 0;
+-        m_windows.activate(item->windows[item->currentActive]);
+     } else {
+-        m_windows.activate(item->windows.front());
++        const bool restoredHidden = unhide(item);
++        item->currentActive = clickedDockWindow(item->windows.size(), item->currentActive,
++                                                item->isActive, restoredHidden);
++        m_windows.activate(item->windows[item->currentActive]);
+     }
+ }
+ 
+@@ -300,7 +296,8 @@ std::vector<DockModel::WindowInfo> DockModel::windows(const std::string &id) con
+     for (uint64_t window : item->windows) {
+         const TaskWindow *client = m_windows.window(window);
+         const std::string title = client ? client->title : std::string();
+-        list.push_back({window, title.empty() ? item->visibleName : title, window == active});
++        list.push_back({window, title.empty() ? item->visibleName : title, window == active,
++                        client && client->minimized, client && client->hidden});
+     }
+     return list;
+ }
+@@ -764,6 +761,7 @@ void DockModel::syncApplication(const std::string &application)
+         item = created.get();
+     }
+ 
++    item->currentActive = rememberedDockWindow(item->windows, item->currentActive, windows);
+     item->windows = windows;
+     item->running = true;
+     const uint64_t active = m_windows.activeWindow();
+diff --git a/src/shell/dock/dock_model.h b/src/shell/dock/dock_model.h
+index ce56aff..f7306a6 100644
+--- a/src/shell/dock/dock_model.h
++++ b/src/shell/dock/dock_model.h
+@@ -100,6 +100,8 @@ public:
+         uint64_t id;
+         std::string title;
+         bool active;
++        bool minimized;
++        bool hidden;
+     };
+     std::vector<WindowInfo> windows(const std::string &id) const;
+     std::shared_ptr<compositor::MenuModel> dockMenu(const std::string &id) const;
+diff --git a/src/shell/dock/dock_selection.h b/src/shell/dock/dock_selection.h
+new file mode 100644
+index 0000000..578fd27
+--- /dev/null
++++ b/src/shell/dock/dock_selection.h
+@@ -0,0 +1,34 @@
++// SPDX-License-Identifier: BSD-3-Clause
++#pragma once
++
++#include <algorithm>
++#include <cstddef>
++#include <cstdint>
++#include <vector>
++
++namespace cutefish::shell {
++
++// Preserve the last focused window by id, not by its former vector index.
++inline std::size_t rememberedDockWindow(const std::vector<uint64_t> &previous,
++                                        std::size_t index,
++                                        const std::vector<uint64_t> &next)
++{
++    if (index < previous.size()) {
++        const auto found = std::find(next.begin(), next.end(), previous[index]);
++        if (found != next.end())
++            return std::size_t(found - next.begin());
++    }
++    return 0;
++}
++
++inline std::size_t clickedDockWindow(std::size_t count, std::size_t index,
++                                     bool active, bool restoredHidden)
++{
++    if (count == 0)
++        return 0;
++    if (index >= count)
++        index = 0;
++    return active && !restoredHidden && count > 1 ? (index + 1) % count : index;
++}
++
++} // namespace cutefish::shell
+diff --git a/src/shell/dock/dock_tooltip.cpp b/src/shell/dock/dock_tooltip.cpp
+index e4c5176..4bb5272 100644
+--- a/src/shell/dock/dock_tooltip.cpp
++++ b/src/shell/dock/dock_tooltip.cpp
+@@ -76,8 +76,8 @@ void DockTooltip::place(const std::string &text, const base::PointF &target, dou
+     }
+     m_measure->setText(text);
+     const ui::SizeF textSize = m_measure->sizeHint();
+-    const double width = std::ceil(std::max(textSize.width + theme.largeSpacing * 1.5,
+-                                            across ? 0 : bubble.minimumEdgeLength()));
++    const double naturalWidth = std::ceil(std::max(textSize.width + theme.largeSpacing * 1.5,
++                                                   across ? 0 : bubble.minimumEdgeLength()));
+     const double height = std::ceil(textSize.height + theme.largeSpacing + (across ? 0 : bubble.arrowLength));
+ 
+     const base::Rect window = m_dock->window()->geometry();
+@@ -85,6 +85,22 @@ void DockTooltip::place(const std::string &text, const base::PointF &target, dou
+     base::Rect available = output ? m_shell->workArea(*output) : base::Rect();
+     available.translate(-window.x(), -window.y());
+     const double gap = theme.smallSpacing + (across ? bubble.arrowLength : 0);
++    // Window titles (especially browser tabs) may be arbitrarily long.
++    // Keep the popup inside the work area when attached to an icon.
++    double maxWidth = 360;
++    if (contained && output) {
++        const double room = across
++                ? (direction == DockSettings::Left ? available.right() - farSide - gap
++                                                   : farSide - gap - available.left())
++                : available.width();
++        maxWidth = std::min(maxWidth, room);
++    }
++    const double minWidth = std::max(1.0, across ? 0.0 : bubble.minimumEdgeLength());
++    if (maxWidth < minWidth) {
++        hide();
++        return;
++    }
++    const double width = std::min(naturalWidth, std::floor(maxWidth));
+     const auto within = [contained](double position, double size, double start, double length) {
+         if (!contained)
+             return std::round(position - size / 2);
+@@ -115,7 +131,8 @@ void DockTooltip::place(const std::string &text, const base::PointF &target, dou
+         m_window = ui::Window::createPopup(m_dock->window()->window(), placement, false);
+         auto content = std::make_unique<ui::View>();
+         m_label = content->addChild<ui::Label>();
+-        m_label->setElide(ui::Label::Elide::None);
++        m_label->setElide(ui::Label::Elide::Right);
++        m_label->setTextAlignment(ui::Label::TextAlignment::Center);
+         m_window->setContentView(std::move(content));
+         m_window->resize({width, height});
+     } else {
+@@ -123,8 +140,9 @@ void DockTooltip::place(const std::string &text, const base::PointF &target, dou
+         m_window->setPopupPlacement(placement);
+     }
+     m_label->setText(text);
+-    m_label->setGeometry({body.x + (body.width - textSize.width) / 2,
+-                          body.y + (body.height - textSize.height) / 2, textSize.width,
++    const double labelWidth = std::max(1.0, std::min(textSize.width, body.width - theme.largeSpacing * 1.5));
++    m_label->setGeometry({body.x + (body.width - labelWidth) / 2,
++                          body.y + (body.height - textSize.height) / 2, labelWidth,
+                           textSize.height});
+     m_window->show();
+ 
+@@ -134,7 +152,7 @@ void DockTooltip::place(const std::string &text, const base::PointF &target, dou
+         return;
+     const render::GlassParams glass =
+             componentGlass(ShellComponent::DockTooltip,
+-                           theme.darkMode ? popupGlass(0.17, 0.17, 0.19, 0.6) : popupGlass(1, 1, 1, 0.6),
++                           theme.darkMode ? popupGlass(0.17, 0.17, 0.19, 0.72) : popupGlass(1, 1, 1, 0.72),
+                            theme.darkMode);
+     const base::Rect region(int(std::floor(body.x)), int(std::floor(body.y)), int(std::ceil(body.width)),
+                             int(std::ceil(body.height)));
+diff --git a/src/shell/dock/dock_window.cpp b/src/shell/dock/dock_window.cpp
+index 9795684..1c6076f 100644
+--- a/src/shell/dock/dock_window.cpp
++++ b/src/shell/dock/dock_window.cpp
+@@ -780,6 +780,7 @@ void DockWindow::updateStrut()
+ 
+ void DockWindow::retranslate()
+ {
++    cancelDockMenuRequest();
+     if (m_menu)
+         m_menu->close();
+     hideTooltip();
+diff --git a/src/shell/dock/dock_window.h b/src/shell/dock/dock_window.h
+index a2dfbf3..ada3dfc 100644
+--- a/src/shell/dock/dock_window.h
++++ b/src/shell/dock/dock_window.h
+@@ -202,6 +202,8 @@ private:
+     DockIcon *iconAt(const ui::PointF &position) const;
+     void reorderMinimized();
+     void retire(DockIcon *icon);
++    void cancelDockMenuRequest();
++    void showIconMenu(DockIcon *icon, bool prepared);
+     void prepareDockMenu(const std::string &id, const std::shared_ptr<compositor::MenuModel> &dockMenu);
+     static void callLaunchpad(base::dbus::Connection *bus, const char *method);
+     static bool addDockMenuEntries(ui::Menu &menu, const std::shared_ptr<compositor::MenuModel> &model, int32_t id);
+@@ -268,7 +270,6 @@ private:
+     bool m_menuOpen = false;
+     base::Timer m_dockMenuWait;
+     base::Subscription m_dockMenuUpdate;
+-    bool m_dockMenuPrepared = false;
+ 
+     std::vector<uint64_t> m_landed;
+     // Restored windows aiming at their closing slot, each with a fallback end.
+diff --git a/src/shell/dock/dock_window_interaction.cpp b/src/shell/dock/dock_window_interaction.cpp
+index 7156e2c..7ac927c 100644
+--- a/src/shell/dock/dock_window_interaction.cpp
++++ b/src/shell/dock/dock_window_interaction.cpp
+@@ -100,6 +100,7 @@ void DockWindow::hideTooltip()
+ 
+ void DockWindow::iconClicked(DockIcon *icon, int button)
+ {
++    cancelDockMenuRequest();
+     switch (icon->kind()) {
+     case DockIcon::Kind::Application:
+         if (button == int(ui::MouseButton::Left))
+@@ -120,7 +121,19 @@ void DockWindow::iconClicked(DockIcon *icon, int button)
+     }
+ }
+ 
++void DockWindow::cancelDockMenuRequest()
++{
++    m_dockMenuWait.stop();
++    m_dockMenuUpdate = {};
++}
++
+ void DockWindow::iconMenuRequested(DockIcon *icon)
++{
++    cancelDockMenuRequest();
++    showIconMenu(icon, false);
++}
++
++void DockWindow::showIconMenu(DockIcon *icon, bool prepared)
+ {
+     auto menu = std::make_unique<ui::Menu>();
+     base::dbus::Connection *bus = m_shell->bus();
+@@ -135,13 +148,18 @@ void DockWindow::iconMenuRequested(DockIcon *icon)
+             return;
+         const DockItem &item = model.at(row);
+         const std::shared_ptr<compositor::MenuModel> dockMenu = item.running ? model.dockMenu(id) : nullptr;
+-        if (dockMenu && !std::exchange(m_dockMenuPrepared, false)) {
++        if (dockMenu && !prepared) {
+             prepareDockMenu(id, dockMenu);
+             return;
+         }
+         const auto windows = model.windows(id);
+         for (const DockModel::WindowInfo &window : windows) {
+-            const size_t index = menu->addItem(window.title.empty() ? item.visibleName : window.title,
++            std::string label = window.title.empty() ? item.visibleName : window.title;
++            if (window.hidden)
++                label += std::string(" (") + tr("Hidden") + ")";
++            else if (window.minimized)
++                label += std::string(" (") + tr("Minimized") + ")";
++            const size_t index = menu->addItem(label,
+                                                [&model, id = window.id] { model.activateWindow(id); });
+             menu->setItemChecked(index, window.active);
+             menu->setItemMaximumWidth(index, 320);
+@@ -158,8 +176,13 @@ void DockWindow::iconMenuRequested(DockIcon *icon)
+         }
+         if (!item.running)
+             menu->addItem(tr("Open"), [&model, id] { model.openNewInstance(id); });
+-        if (item.running)
++        if (item.running) {
++            // The desktop entry may activate the existing instance, so do not
++            // promise a new window (single-instance applications are common).
++            if (item.pinnable())
++                menu->addItem(tr("Launch Again"), [&model, id] { model.openNewInstance(id); });
+             menu->addItem(tr("Quit"), [&model, id] { model.quit(id); });
++        }
+         break;
+     }
+     case DockIcon::Kind::Minimized: {
+@@ -185,12 +208,9 @@ void DockWindow::iconMenuRequested(DockIcon *icon)
+ void DockWindow::prepareDockMenu(const std::string &id, const std::shared_ptr<compositor::MenuModel> &dockMenu)
+ {
+     auto show = [this, id] {
+-        m_dockMenuWait.stop();
+-        m_dockMenuUpdate = {};
+-        if (DockIcon *icon = applicationIcon(id)) {
+-            m_dockMenuPrepared = true;
+-            iconMenuRequested(icon);
+-        }
++        cancelDockMenuRequest();
++        if (DockIcon *icon = applicationIcon(id))
++            showIconMenu(icon, true);
+     };
+     m_dockMenuUpdate = dockMenu->menuUpdated.connect([show](int32_t menuId) {
+         if (menuId == 0)
+@@ -306,6 +326,7 @@ void DockWindow::iconDragRequested(DockIcon *icon)
+ {
+     if (m_drag || icon->kind() == DockIcon::Kind::Trash)
+         return;
++    cancelDockMenuRequest();
+     hideTooltip();
+     icon->releasePress();
+     double scale = 1;
+diff --git a/tests/shell/dock_test.cpp b/tests/shell/dock_test.cpp
+index 7a84658..b1511b7 100644
+--- a/tests/shell/dock_test.cpp
++++ b/tests/shell/dock_test.cpp
+@@ -281,6 +281,39 @@ TEST_F(DockTest, FollowsRunningApplications)
+     EXPECT_TRUE(model().at(1).windows.empty());
+ }
+ 
++TEST_F(DockTest, RefocusesLastWindowBeforeCyclingAndSurvivesListChanges)
++{
++    start("[Dock]\nPinned=files\n");
++    const uint64_t first = open("files", "Home");
++    const uint64_t second = open("files", "Documents");
++    const uint64_t third = open("files", "Downloads");
++    const uint64_t other = open("editor", "Notes");
++    windows.setActive(second);
++    windows.setActive(other);
++
++    windows.requests.clear();
++    model().clicked("files");
++    EXPECT_EQ(windows.requests, (std::vector<std::string>{"activate " + std::to_string(second)}));
++
++    windows.setActive(second);
++    windows.requests.clear();
++    model().clicked("files");
++    EXPECT_EQ(windows.requests, (std::vector<std::string>{"activate " + std::to_string(third)}));
++
++    windows.setActive(third);
++    windows.setActive(other);
++    windows.remove(first);
++    windows.requests.clear();
++    model().clicked("files");
++    EXPECT_EQ(windows.requests, (std::vector<std::string>{"activate " + std::to_string(third)}));
++
++    windows.change(second, [](shell::TaskWindow &w) { w.minimized = true; }, shell::kStateChange);
++    const auto entries = model().windows("files");
++    ASSERT_EQ(entries.size(), 2u);
++    EXPECT_TRUE(entries[0].minimized);
++    EXPECT_FALSE(entries[1].minimized);
++}
++
+ TEST_F(DockTest, KeepsApplicationsThatRunWithoutWindows)
+ {
+     start("[Dock]\nPinned=files\n");
