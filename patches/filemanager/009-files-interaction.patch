@@ -1,0 +1,413 @@
+diff --git a/src/model/foldermodel.cpp b/src/model/foldermodel.cpp
+index ff1ffee..51541f7 100644
+--- a/src/model/foldermodel.cpp
++++ b/src/model/foldermodel.cpp
+@@ -244,9 +244,12 @@ FolderModel::FolderModel(FolderModelHost* host, bool desktop)
+ 
+     createActions();
+     m_subscriptions.push_back(ui::Clipboard::changed().connect([this](ui::ClipboardMode mode) {
+-        if (mode == ui::ClipboardMode::Clipboard)
++        if (mode == ui::ClipboardMode::Clipboard) {
+             updateActions();
++            refreshCut();
++        }
+     }));
++    refreshCut();
+     m_subscriptions.push_back(OperationsClient::instance().historyChanged.connect([this] {
+         updateActions();
+     }));
+@@ -311,14 +314,28 @@ void FolderModel::contentsChanged(const ContentsChange& change)
+ 
+     // A new folder is selected before its rename starts.
+     if (!renameUrl.empty()) {
++        const bool focusFolder = !isDesktop() && m_creatingFolder;
++        m_creatingFolder=false;
++        if (focusFolder) {
++            resetPrefix();
++            m_needSelectUrls.clear();
++            m_pendingSelection.clear();
++            unpinSelection();
++            if (const int row=m_contents.rowForUrl(renameUrl); row>=0) {
++                m_currentIndex=row;
++                updateSelection({row},false,false);
++                scrollToItem.emit(row);
++            }
++        }
+         auto timer = std::make_shared<base::Timer>();
+         timer->setSingleShot(true);
+-        timer->onTimeout = [this, alive = m_alive, renameUrl, timer]() mutable {
++        timer->onTimeout = [this, alive = m_alive, renameUrl, focusFolder, timer]() mutable {
+             if (*alive) {
+                 const int row = m_contents.rowForUrl(renameUrl);
+                 if (row >= 0) {
+-                    setSelected(row);
+-                    requestRename.emit();
++                    if (!focusFolder) setSelected(row);
++                    if (!focusFolder || (selectionCount()==1 && isSelected(row)))
++                        requestRename.emit();
+                 }
+             }
+             base::EventLoop::current()->post([timer] {});
+@@ -469,6 +486,7 @@ std::string FolderModel::resolve(const std::string& url)
+ 
+ void FolderModel::setUrl(const std::string& url)
+ {
++    resetPrefix();
+     if (url.empty())
+         return;
+ 
+@@ -832,31 +850,28 @@ void FolderModel::updateNeedSelectUrls()
+ 
+ void FolderModel::keyboardSearch(const std::string& text)
+ {
+-    if (count() == 0)
++    if (count()==0 || text.empty())return;
++    const auto now=std::chrono::steady_clock::now();
++    if(isDesktop() || now-m_typed>=std::chrono::seconds(1))resetPrefix();
++    m_typed=now;
++    const auto rows=selectedRows();
++    const int current=rows.empty()?-1:rows.front();
++    const auto insensitive=base::strings::CaseSensitivity::Insensitive;
++    const bool cycle=m_prefix.size()==text.size() && base::strings::startsWith(m_prefix,text,insensitive);
++    const bool extend=!cycle && !m_prefix.empty();
++    const auto prefix=extend?m_prefix+text:text;
++    const int start=(extend && current>=0)?current:current+1;
++    for(int n=0;n<count();++n){
++        const int row=(start+n)%count();
++        if(!base::strings::startsWith(item(row)->text(),prefix,insensitive))continue;
++        if(isDesktop() && row==current)return;
++        m_currentIndex=row;
++        updateSelection({row},false,false);
++        m_prefix=prefix;
++        scrollToItem.emit(row);
+         return;
+-
+-    const auto rows = selectedRows();
+-    const int current = rows.empty() ? -1 : rows.front();
+-    const int start = (current + 1) % count();
+-    const auto matches = [&](int row) {
+-        return base::strings::startsWith(item(row)->text(), text, base::strings::CaseSensitivity::Insensitive);
+-    };
+-
+-    int found = -1;
+-    for (int row = start; row < count() && found < 0; ++row) {
+-        if (matches(row))
+-            found = row;
+-    }
+-    for (int row = 0; row < start && found < 0; ++row) {
+-        if (matches(row))
+-            found = row;
+     }
+-    if (found < 0 || found == current)
+-        return;
+-
+-    clearSelection();
+-    setSelected(found);
+-    scrollToItem.emit(found);
++    resetPrefix();
+ }
+ 
+ int FolderModel::fileExtensionBoundary(int row) const
+@@ -1008,6 +1023,7 @@ void FolderModel::newFolder()
+         name = base + std::to_string(i);
+ 
+     const std::string url = base::url::fromLocalFile(root + '/' + name);
++    m_creatingFolder = true;
+     m_newDocumentUrl = url;
+     rememberNewDocumentPosition(name);
+     OperationsClient::instance().mkdir(url);
+@@ -1024,6 +1040,7 @@ void FolderModel::newTextFile()
+     for (int i = 1; exists(root + '/' + name); ++i)
+         name = base + std::to_string(i);
+ 
++    m_creatingFolder = false;
+     m_newDocumentUrl = base::url::fromLocalFile(root + '/' + name);
+     rememberNewDocumentPosition(name);
+ 
+@@ -1114,6 +1131,32 @@ void FolderModel::rename(int row, const std::string& name)
+     });
+ }
+ 
++void FolderModel::refreshCut()
++{
++    if (isDesktop()) return;
++    const auto revision=++m_cutRevision;
++    if (!m_cutUrls.empty()) {
++        m_cutUrls.clear();
++        cutChanged.emit();
++    }
++    const auto types=ui::Clipboard::mimeTypes();
++    if (std::find(types.begin(),types.end(),kCutSelection)==types.end()) return;
++    ui::Clipboard::requestData("text/uri-list",[this,alive=m_alive,revision](std::optional<std::string> data){
++        if (!*alive || revision!=m_cutRevision || !data) return;
++        ui::MimeData mime;
++        mime.setData("text/uri-list",*data);
++        for(const auto& url:mime.urls()) m_cutUrls.insert(url);
++        if(!m_cutUrls.empty())cutChanged.emit();
++    });
++}
++
++void FolderModel::cancelCut()
++{
++    const auto types=ui::Clipboard::mimeTypes();
++    if (!isDesktop() && std::find(types.begin(),types.end(),kCutSelection)!=types.end())
++        ui::Clipboard::clear();
++}
++
+ void FolderModel::copy()
+ {
+     if (m_selection.empty() || !action("copy").enabled)
+diff --git a/src/model/foldermodel.h b/src/model/foldermodel.h
+index 144e828..20abd92 100644
+--- a/src/model/foldermodel.h
++++ b/src/model/foldermodel.h
+@@ -15,6 +15,7 @@
+ #include "base/timer.h"
+ 
+ #include <cmath>
++#include <chrono>
+ #include <map>
+ #include <memory>
+ #include <optional>
+@@ -163,6 +164,10 @@ public:
+     std::string selectedPath() const;
+     int currentIndex() const { return m_currentIndex; }
+     void selectUrlsWhenListed(const std::vector<std::string>& urls);
++    void resetPrefix() { m_prefix.clear(); }
++    bool cutMarked(const std::string& url) const { return m_cutUrls.contains(url); }
++    void cancelCut();
++    base::Signal<> cutChanged;
+     void keyboardSearch(const std::string& text);
+     // Where a rename's selection ends: before the extension.
+     int fileExtensionBoundary(int row) const;
+@@ -326,7 +331,13 @@ private:
+     std::vector<std::string> m_pendingSelection;
+     std::vector<std::string> m_needSelectUrls;
+     base::Timer m_needSelectTimer;
++    bool m_creatingFolder = false;
+     std::string m_newDocumentUrl;
++    std::string m_prefix;
++    std::chrono::steady_clock::time_point m_typed{};
++    std::set<std::string> m_cutUrls;
++    unsigned long long m_cutRevision=0;
++    void refreshCut();
+     // Names asked for by renames still under way, by the file's old URL.
+     std::map<std::string, std::string> m_renamingNames;
+ 
+diff --git a/src/views/browserextras.cpp b/src/views/browserextras.cpp
+index 6f39c38..6ec67cd 100644
+--- a/src/views/browserextras.cpp
++++ b/src/views/browserextras.cpp
+@@ -92,6 +92,9 @@ void FileSummary::refresh(bool active, bool gallery)
+                            m_model.modifiedDateText(row) : std::string());
+     m_icon->setIconName(file ? file->iconName : "folder");
+     const auto url = file ? file->url : std::string();
++    const double opacity=m_model.cutMarked(url)?.5:1.;
++    m_icon->setOpacity(opacity);
++    m_image->setOpacity(opacity);
+     const auto modified = file ? file->modified : 0;
+     if (url != m_url || modified != m_modified) {
+         m_url = url;
+@@ -125,6 +128,9 @@ void FileSummary::refresh(bool active, bool gallery)
+         tile.row = start + i < m_model.count() ? start + i : -1;
+         const auto entry = tile.row >= 0 ? m_model.item(tile.row) : FileItemPtr{};
+         const auto tileUrl=entry && gallery ? entry->url : std::string();
++        const double alpha=m_model.cutMarked(tileUrl)?.5:1.;
++        tile.icon->setOpacity(alpha);
++        tile.image->setOpacity(alpha);
+         const auto tileModified=entry ? entry->modified : 0;
+         if (tileUrl!=tile.url || tileModified!=tile.modified) {
+             tile.url=tileUrl; tile.modified=tileModified; tile.thumbnail={};
+diff --git a/src/views/folderpage.cpp b/src/views/folderpage.cpp
+index 42bb46d..d99448e 100644
+--- a/src/views/folderpage.cpp
++++ b/src/views/folderpage.cpp
+@@ -109,6 +109,7 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+         m_galleryFraction = std::clamp((y-mapToWindow({0,0}).y-m_headerHeight)/available, .25, .80);
+         requestLayout();
+     };
++    m_subscriptions.push_back(model.cutChanged.connect([this] { refreshExtras(); }));
+     m_subscriptions.push_back(model.selectionChanged.connect([this] { refreshExtras(); }));
+     m_subscriptions.push_back(model.rowsChanged.connect([this](const ContentsChange&) { refreshExtras(); }));
+     const auto applySort = [this] {
+@@ -648,6 +649,10 @@ bool FolderPage::handleKey(const ui::KeyEvent& event)
+     const uint32_t modifiers = event.modifiers;
+     const uint32_t key = event.key;
+     const bool control = modifiers & ui::ControlModifier;
++    const bool typing=(modifiers==ui::NoModifier || modifiers==ui::ShiftModifier)
++        && !event.text.empty() && static_cast<unsigned char>(event.text.front())>=33
++        && event.text.front()!=127 && key!=ui::key::Space;
++    if(!typing)model.resetPrefix();
+     if (modifiers == ui::NoModifier && m_viewMethod == Preferences::Gallery
+         && (key == ui::key::Left || key == ui::key::Right)) {
+         m_summary->browse(key == ui::key::Left ? -1 : 1);
+@@ -774,8 +779,10 @@ bool FolderPage::handleKey(const ui::KeyEvent& event)
+         else
+             model.undo();
+     } else {
+-        if (key >= 'a' && key <= 'z' && !control)
++        if (typing) {
+             model.keyboardSearch(event.text);
++            return true;
++        }
+         // The event still reaches the view.
+         return false;
+     }
+diff --git a/src/views/folderview.cpp b/src/views/folderview.cpp
+index 8e0fa4f..2c737df 100644
+--- a/src/views/folderview.cpp
++++ b/src/views/folderview.cpp
+@@ -135,6 +135,7 @@ FolderView::FolderView(FolderModel& model)
+     m_content->setName("content");
+     setClipsChildren(true);
+ 
++    m_subscriptions.push_back(model.cutChanged.connect([this] { updateItems(); }));
+     m_subscriptions.push_back(model.selectionChanged.connect([this] {
+         stateChanged();
+     }));
+@@ -165,6 +166,7 @@ FolderView::FolderView(FolderModel& model)
+         // The model's current item, such as a folder just made, is the one renamed.
+         if (const int row = m_model.currentIndex(); row >= 0 && m_model.isSelected(row))
+             setCurrentIndex(indexOfRow(row));
++        if (m_pendingReveal>=0 && !m_model.isDesktop()) forceLayout();
+         rename();
+     }));
+ }
+@@ -449,6 +451,7 @@ void FolderView::openContextMenu(ui::PointF view)
+ void FolderView::pointerPressed(const ui::PointerEvent& event)
+ {
+     const ui::PointF view = fromContent(event.position);
++    m_model.resetPrefix();
+     m_content->setFocus(ui::FocusReason::Mouse);
+ 
+     if (m_editor && !m_editor->commit())
+@@ -933,6 +936,7 @@ bool FolderView::keyPress(const ui::KeyEvent& event)
+     if (onKeyPressed && onKeyPressed(event))
+         return true;
+     if (event.key == ui::key::Escape && !m_editor) {
++        m_model.cancelCut();
+         m_model.clearSelection();
+         return false;
+     }
+diff --git a/src/views/gridview.cpp b/src/views/gridview.cpp
+index 82a3a4a..95b4a9b 100644
+--- a/src/views/gridview.cpp
++++ b/src/views/gridview.cpp
+@@ -156,7 +156,7 @@ private:
+         if (thumbnailShown) {
+             m_thumbnailTint->setGeometry(m_thumbnail->geometry());
+             m_thumbnailTint->setRadius(m_thumbnail->geometry().height * 0.1);
+-            m_thumbnailTint->setOpacity(0.5 * (m_hidden ? 0.5 : 1.0));
++            m_thumbnailTint->setOpacity(0.5 * ((m_hidden || m_cut) ? 0.5 : 1.0));
+         }
+     }
+ 
+diff --git a/src/views/icongridview.cpp b/src/views/icongridview.cpp
+index 990b32f..5574773 100644
+--- a/src/views/icongridview.cpp
++++ b/src/views/icongridview.cpp
+@@ -195,10 +195,12 @@ void IconItem::bind(int index, int row)
+     const bool dropAllowed = m_view->dropTargetAllowedFor(index);
+     const bool labelShown = m_view->renamingIndex() != index;
+     // What the item's own layout and paint go by; its child views ask for theirs.
+-    bool changed = fresh || selected != m_selected || item->isHidden != m_hidden || dropTarget != m_dropTarget
++    const bool cut=model.cutMarked(item->url);
++    bool changed = fresh || cut!=m_cut || selected != m_selected || item->isHidden != m_hidden || dropTarget != m_dropTarget
+             || dropAllowed != m_dropAllowed || iconSize != m_iconSize || labelShown != m_label->isVisible();
+     m_selected = selected;
+     m_hidden = item->isHidden;
++    m_cut=cut;
+     m_dropTarget = dropTarget;
+     m_dropAllowed = dropAllowed;
+     m_iconSize = iconSize;
+@@ -279,8 +281,8 @@ void IconItem::layoutIcon(const ui::RectF& iconItem, double emblemSize)
+     const ui::RectF iconRect {iconItem.x + centeredStart(iconItem.width, iconSize), iconItem.y, iconSize, iconSize};
+     m_icon->setGeometry(iconRect);
+     m_overlay->setGeometry(iconRect);
+-    m_icon->setOpacity(m_hidden ? 0.5 : 1.0);
+-    m_overlay->setOpacity(0.5 * (m_hidden ? 0.5 : 1.0));
++    m_icon->setOpacity((m_hidden || m_cut) ? 0.5 : 1.0);
++    m_overlay->setOpacity(0.5 * ((m_hidden || m_cut) ? 0.5 : 1.0));
+ 
+     layoutThumbnail();
+     const bool thumbnailShown = m_thumbnail->isVisible();
+@@ -291,7 +293,7 @@ void IconItem::layoutIcon(const ui::RectF& iconItem, double emblemSize)
+     m_emblem->setSize(emblemSize);
+     m_emblem->setGeometry({anchor.x + anchor.width - emblemSize, anchor.y + anchor.height - emblemSize, emblemSize,
+                            emblemSize});
+-    m_emblem->setOpacity(m_hidden ? 0.5 : 1.0);
++    m_emblem->setOpacity((m_hidden || m_cut) ? 0.5 : 1.0);
+ }
+ 
+ void IconItem::paint(ui::Painter& painter)
+@@ -415,7 +417,7 @@ void IconItem::layoutThumbnail()
+     }
+ 
+     m_thumbnail->setCornerRadius(paintedHeight * 0.1);
+-    m_thumbnail->setOpacity(m_hidden ? 0.5 : 1.0);
++    m_thumbnail->setOpacity((m_hidden || m_cut) ? 0.5 : 1.0);
+     m_thumbnail->setVisible(true);
+ }
+ 
+diff --git a/src/views/icongridview.h b/src/views/icongridview.h
+index 927c572..2833b12 100644
+--- a/src/views/icongridview.h
++++ b/src/views/icongridview.h
+@@ -105,6 +105,7 @@ protected:
+     int m_index = -1;
+     bool m_selected = false;
+     bool m_hidden = false;
++    bool m_cut = false;
+     ui::RectF m_iconItem;
+     ui::ThemeIcon* m_icon = nullptr;
+     ui::ImageView* m_thumbnail = nullptr;
+diff --git a/src/views/listview.cpp b/src/views/listview.cpp
+index cc1b856..ab02e0f 100644
+--- a/src/views/listview.cpp
++++ b/src/views/listview.cpp
+@@ -363,7 +363,8 @@ public:
+         const bool dropAllowed = dropTarget && m_list->dropAllowed();
+         const bool thumbnail = model.showsThumbnail(index);
+         // What the row's own layout and paint go by; its child views ask for theirs.
+-        const bool changed = index != m_index || item != m_item || selected != m_selected
++        const bool cut=model.cutMarked(item->url);
++        const bool changed = cut!=m_cut || index != m_index || item != m_item || selected != m_selected
+                 || previousSelected != m_previousSelected || nextSelected != m_nextSelected
+                 || dropTarget != m_dropTarget || dropAllowed != m_dropAllowed || thumbnail != m_wantsThumbnail
+                 || c != m_boundColumns;
+@@ -380,6 +381,7 @@ public:
+         m_dropTarget = dropTarget;
+         m_dropAllowed = dropAllowed;
+         m_wantsThumbnail = thumbnail;
++        m_cut=cut;
+         m_boundColumns = c;
+ 
+         const ui::Theme& theme = ui::Theme::current();
+@@ -429,8 +431,9 @@ protected:
+         const ui::Window* window = this->window();
+         const double scale = window ? window->scale() : 1;
+         m_icon->setPixels(int(std::round(96 * std::max(1.0, std::ceil(scale)))));
+-        const double iconOpacity = m_item && m_item->isHidden ? 0.5 : 1.0;
++        const double iconOpacity = m_item && (m_item->isHidden || m_cut) ? 0.5 : 1.0;
+         m_icon->setOpacity(iconOpacity);
++        m_emblem->setOpacity(iconOpacity);
+         layoutThumbnail(icon, scale);
+         m_icon->setVisible(!m_thumbnail->isVisible());
+         m_emblem->setGeometry({icon.x + icon.width - 12 + 2, icon.y + icon.height - 12 + 2, 12, 12});
+@@ -546,7 +549,7 @@ private:
+         }
+ 
+         m_thumbnail->setCornerRadius(3);
+-        m_thumbnail->setOpacity(m_item->isHidden ? 0.5 : 1.0);
++        m_thumbnail->setOpacity((m_item->isHidden || m_cut) ? 0.5 : 1.0);
+         m_thumbnail->setVisible(true);
+     }
+ 
+@@ -590,6 +593,7 @@ private:
+     bool m_dropTarget = false;
+     bool m_dropAllowed = false;
+     bool m_wantsThumbnail = false;
++    bool m_cut=false;
+     ListColumns m_boundColumns;
+     std::string m_imageKey;
+     ui::SizeF m_thumbnailBox;
