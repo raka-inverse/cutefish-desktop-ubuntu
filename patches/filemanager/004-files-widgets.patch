@@ -1,0 +1,417 @@
+diff --git a/src/desktop/desktopwindow.cpp b/src/desktop/desktopwindow.cpp
+index dd7f5c6..376dfb7 100644
+--- a/src/desktop/desktopwindow.cpp
++++ b/src/desktop/desktopwindow.cpp
+@@ -1,3 +1,4 @@
++#include "base/file_watcher.h"
+ // SPDX-FileCopyrightText: 2026 Reion Wong <reionwong@gmail.com>
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+@@ -27,6 +28,7 @@
+ #include "ui/window.h"
+ 
+ #include <cmath>
++#include "rcwidgets.h"
+ 
+ using cutefish::i18n::tr;
+ 
+@@ -56,6 +58,25 @@ public:
+     {
+     }
+ 
++    std::array<DesktopTile*,12> tiles{};
++    base::Timer poll;
++    base::FileWatch changes;
++    void updateTiles(){
++        bool any=false;
++        for(auto* tile:tiles){tile->sync();any|=tile->isVisible();}
++        if(!any && changes.isActive())poll.stop();
++        else if(!poll.isActive())poll.start();
++    }
++    void startTiles(){
++        for(int i=0;i<12;++i)tiles[i]=addChild<DesktopTile>(i);
++        poll.setInterval(std::chrono::milliseconds(2500));
++        poll.onTimeout=[this]{updateTiles();};
++        std::error_code ec;
++        auto dir=homePath()+"/.config/cutefish/rc2";
++        std::filesystem::create_directories(dir,ec);
++        changes=base::FileWatch::directory(dir,[this](const std::string&){updateTiles();});
++        updateTiles();
++    }
+     bool acceptsPointer() const override { return true; }
+ 
+ protected:
+@@ -63,6 +84,7 @@ protected:
+     {
+         if (m_desktop->m_view)
+             m_desktop->m_view->setGeometry(localRect());
++        for(auto* tile:tiles)if(tile && tile->isVisible())tile->restore();
+     }
+ 
+ private:
+@@ -88,6 +110,7 @@ DesktopWindow::DesktopWindow(ui::TrustedConnection* connection, FileManagerHost&
+     auto view = std::make_unique<DesktopGridView>(model);
+     m_view = view.get();
+     m_root->addChild(std::move(view));
++    static_cast<DesktopRoot*>(m_root)->startTiles();
+ 
+     base::Settings settings(settingsPath());
+     m_view->setMaximumIconSize(double(settings.intValue("Desktop/maximumIconSize", 256)));
+@@ -358,6 +381,10 @@ void DesktopWindow::updateMainMenu()
+ void DesktopWindow::showContextMenu(ui::PointF position)
+ {
+     m_menu = createFolderMenu(*m_model);
++    if(!m_model->hasSelection()){
++        m_menu->addSeparator();
++        m_menu->addItem(tr("Edit Widgets…"),[]{base::Process::startDetached("cutefish-widgets");});
++    }
+     m_menu->popup(m_window.get(), position);
+ }
+ 
+diff --git a/src/desktop/rcwidgets.h b/src/desktop/rcwidgets.h
+new file mode 100644
+index 0000000..51a5791
+--- /dev/null
++++ b/src/desktop/rcwidgets.h
+@@ -0,0 +1,121 @@
++// SPDX-License-Identifier: BSD-3-Clause
++#pragma once
++#include "base/process.h"
++#include "ui/painter.h"
++#include "ui/label.h"
++#include <ctime>
++#include <fstream>
++#include <filesystem>
++#include <algorithm>
++#include <array>
++#include <sys/statvfs.h>
++namespace fm {
++class DesktopTile final: public ui::View {
++    int number;
++    std::string id,file,type;
++    ui::PointF origin,press;
++    bool held=false,dragged=false;
++    ui::Label *title,*value,*detail;
++    std::unique_ptr<ui::Menu> menu;
++    std::time_t retry=0;
++    void place(double x,double y){
++        auto r=parent()->localRect();
++        setGeometry({std::clamp(x,0.,std::max(0.,r.width-200)),std::clamp(y,0.,std::max(0.,r.height-150)),196,144});
++    }
++    void open(){
++        if(type=="Weather")base::Process::startDetached("cutefish-weather",{id});
++        else if(type=="Calendar")base::Process::startDetached("cutefish-calendar");
++        else if(type=="Clock")base::Process::startDetached("cutefish-clock");
++        else if(type=="Battery")base::Process::startDetached("cutefish-settings",{"-m","battery"});
++        else if(type=="Storage")base::Process::startDetached("cutefish-disk-utility");
++        else base::Process::startDetached("cutefish-system-monitor");
++    }
++public:
++    explicit DesktopTile(int n):number(n),id(std::to_string(n)),file(homePath()+"/.config/cutefish/rc2/widget-"+id){
++        title=addChild<ui::Label>();value=addChild<ui::Label>();detail=addChild<ui::Label>();
++        for(auto *l:{title,value,detail})l->setColor(ui::Color{248,250,255,255});
++        title->setWeight(600);value->setFontSize(26);value->setWeight(600);
++        setVisible(false);
++    }
++    void restore(){
++        if(held)return;
++        auto r=parent()->localRect();
++        int cols=std::max(1,int((r.width-30)/210));
++        double x=24+210*(number%cols),y=54+158*(number/cols);
++        double a,b;
++        if(std::ifstream(file+".xy")>>a>>b && std::isfinite(a) && std::isfinite(b)){x=a;y=b;}
++        place(x,y);
++    }
++    void sync(){
++        std::ifstream f(file);
++        std::string t,a,b,c;
++        if(!std::getline(f,t)||t.empty()){setVisible(false);type.clear();return;}
++        if(t!=type){type=t;restore();setVisible(true);}
++        auto now=std::time(nullptr);
++        a=t;
++        if(t=="Weather"){
++            if(!std::getline(f,a))a="Weather";
++            if(!std::getline(f,b))b="Set city";
++            std::getline(f,c);
++            std::string skip;std::getline(f,skip);std::getline(f,skip);
++            long long stamp=0;
++            if(f>>stamp && stamp>0 && stamp<now-1800){
++                c+=" · saved";
++                if(now>=retry){retry=now+1800;base::Process::startDetached("cutefish-weather",{id,"--refresh"});}
++            }
++        }else if(t=="Clock"||t=="Calendar"){
++            auto tm=*std::localtime(&now);
++            char buf[128]={};
++            std::strftime(buf,sizeof buf,t=="Clock"?"%H:%M":"%d %b",&tm);b=buf;
++            std::strftime(buf,sizeof buf,t=="Clock"?"%a, %d %B":"%A · %Y",&tm);c=buf;
++        }else if(t=="Battery"){
++            b="—";
++            for(auto bat:{"BAT0","BAT1","BAT2"}){
++                std::string dir=std::string("/sys/class/power_supply/")+bat;
++                int v;
++                if(std::ifstream(dir+"/capacity")>>v){b=std::to_string(v)+"%";std::getline(std::ifstream(dir+"/status"),c);break;}
++            }
++        }else if(t=="Memory"){
++            std::ifstream mem("/proc/meminfo");std::string key,unit;long long amount,total=0;
++            while(mem>>key>>amount>>unit){
++                if(key=="MemTotal:")total=amount;
++                if(key=="MemAvailable:" && total){b=std::to_string(100-amount*100/total)+"%";c="RAM in use";break;}
++            }
++        }else if(t=="Storage"){
++            struct statvfs st{};
++            if(!statvfs(homePath().c_str(),&st)){b=std::to_string((st.f_bavail*st.f_frsize)>>30)+" GiB";c="Home · available";}
++        }else{setVisible(false);return;}
++        title->setText(a);value->setText(b);detail->setText(c);
++    }
++    bool acceptsPointer() const override{return true;}
++    void layout() override{
++        title->setGeometry({16,12,166,26});value->setGeometry({16,39,166,56});detail->setGeometry({16,102,166,28});
++    }
++    void paint(ui::Painter& p) override{
++        p.drawRoundedRect(localRect(),{22},{26,50,83,200},1,ui::Color{255,255,255,92});
++    }
++    void pointerPress(const ui::PointerEvent& e) override{
++        press=mapToWindow(e.position);origin={geometry().x,geometry().y};
++        held=e.button==ui::MouseButton::Left;dragged=false;
++        if(e.button!=ui::MouseButton::Right)return;
++        menu=std::make_unique<ui::Menu>();
++        if(type=="Weather")menu->addItem("Edit Weather…",[this]{open();});
++        menu->addItem("Edit Widgets…",[]{base::Process::startDetached("cutefish-widgets");});
++        menu->addItem("Remove Widget",[this]{std::remove(file.c_str());sync();});
++        menu->popup(window(),press);
++    }
++    void pointerMove(const ui::PointerEvent& e) override{
++        if(!held)return;
++        auto pt=mapToWindow(e.position);
++        double x=pt.x-press.x,y=pt.y-press.y;
++        if(!dragged && std::hypot(x,y)<6)return;
++        dragged=true;place(origin.x+x,origin.y+y);
++    }
++    void pointerRelease(const ui::PointerEvent&) override{
++        if(!held)return;
++        held=false;
++        if(!dragged){open();return;}
++        std::ofstream(file+".xy")<<geometry().x<<" "<<geometry().y;
++    }
++};
++}
+diff --git a/src/preview/previewwindow.cpp b/src/preview/previewwindow.cpp
+index 4fe4627..243dc35 100644
+--- a/src/preview/previewwindow.cpp
++++ b/src/preview/previewwindow.cpp
+@@ -1,3 +1,5 @@
++#include "core/thumbnails.h"
++#include <sys/stat.h>
+ // SPDX-FileCopyrightText: 2026 Reion Wong <reionwong@gmail.com>
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+@@ -569,6 +571,9 @@ class PreviewImagePage : public ui::View
+ public:
+     PreviewImagePage()
+     {
++        draft = addChild<ui::ImageView>();
++        draft->setFillMode(ui::ImageView::FillMode::PreserveAspectFit);
++        draft->setVisible(false);
+         viewer = addChild<ui::ZoomableImageView>();
+         viewer->setBottomCornerRadius(ui::Theme::current().windowRadius);
+         busy = addChild<ui::BusyIndicator>();
+@@ -586,11 +591,24 @@ public:
+ 
+     void setImage(const PreviewFile& file, ui::SizeF prepared, double ratio)
+     {
++        draft->setVisible(false);
++        draft->setPixels(0,0,nullptr,0,true);
++        auto path=base::url::toLocalFile(file.url).value_or(std::string());
++        struct stat st{};
++        if(!file.animated && !path.empty() && !thumbnails::isOnMount(path) && stat(path.c_str(),&st)==0){
++            for(int size:{768,96}){
++                auto bitmap=thumbnails::cached(path,st.st_mtime,size,size);
++                if(bitmap.isNull() || bitmap.format()!=ui::Bitmap::Format::Argb32Premultiplied)continue;
++                draft->setPixels(bitmap.width(),bitmap.height(),reinterpret_cast<const uint32_t*>(bitmap.constBits()),bitmap.stride(),true);
++                draft->setVisible(true);break;
++            }
++        }
+         const ui::ImageInfo info {true, file.width, file.height, file.animated, file.vector};
+         viewer->setImage(base::url::toLocalFile(file.url).value_or(std::string()), info, prepared, ratio);
+         updateStatus();
+     }
+ 
++    ui::ImageView* draft;
+     ui::ZoomableImageView* viewer;
+     ui::BusyIndicator* busy;
+     ui::Label* failed;
+@@ -598,6 +616,7 @@ public:
+ protected:
+     void layout() override
+     {
++        draft->setGeometry(localRect());
+         viewer->setGeometry(localRect());
+         const ui::RectF rect = localRect();
+         busy->setGeometry({centeredStart(rect.width, 22), centeredStart(rect.height, 22), 22, 22});
+@@ -618,7 +637,8 @@ private:
+         if (!loading)
+             m_busyDelay.stop();
+         m_wasLoading = loading;
+-        busy->setVisible(loading && m_elapsed);
++        if(!loading)draft->setVisible(false);
++        busy->setVisible(loading && m_elapsed && !draft->isVisible());
+         busy->setRunning(loading && m_elapsed);
+         failed->setVisible(viewer->hasFailed());
+     }
+@@ -777,7 +797,7 @@ PreviewWindow::PreviewWindow(PreviewController& controller)
+     : m_controller(controller)
+ {
+     m_stall.setSingleShot(true);
+-    m_stall.setInterval(std::chrono::milliseconds(300));
++    m_stall.setInterval(std::chrono::milliseconds(100));
+     // A slow decode is shown anyway, with the busy indicator.
+     m_stall.onTimeout = [this] {
+         if (m_pending)
+diff --git a/src/views/browserextras.cpp b/src/views/browserextras.cpp
+index ff2fcdf..6f39c38 100644
+--- a/src/views/browserextras.cpp
++++ b/src/views/browserextras.cpp
+@@ -74,7 +74,7 @@ void FileSummary::refresh(bool active, bool gallery)
+     m_gallery = gallery;
+     setVisible(active);
+     if (!active) {
+-        m_thumbnail = {};
++        m_thumbnail = {};m_small = {};
+         m_url.clear();
+         m_image->setPixels(0,0,nullptr,0,true);
+         for(auto& tile:m_tiles) {
+@@ -96,12 +96,19 @@ void FileSummary::refresh(bool active, bool gallery)
+     if (url != m_url || modified != m_modified) {
+         m_url = url;
+         m_modified = modified;
+-        m_thumbnail = {};
++        m_thumbnail = {};m_small = {};
+         m_image->setPixels(0,0,nullptr,0,true);
+         m_image->setVisible(false);
+         m_icon->setVisible(true);
+         if (file && !file->isDir && file->isLocalFile() && !thumbnails::isOnMount(file->path)
+             && thumbnails::canThumbnail(file->mimeType)) {
++            // Join the gallery strip request, including a cold cache.
++            m_small = thumbnails::load(file->path,modified,96,96,[this,url,modified](const ui::Bitmap& small){
++                if(!m_active || m_url!=url || m_modified!=modified || m_image->isVisible() ||
++                   small.isNull() || small.format()!=ui::Bitmap::Format::Argb32Premultiplied)return;
++                m_image->setPixels(small.width(),small.height(),reinterpret_cast<const uint32_t*>(small.constBits()),small.stride(),true);
++                m_image->setVisible(true);m_icon->setVisible(false);
++            });
+             m_thumbnail = thumbnails::load(file->path, modified, 768, 768, [this, url, modified](const ui::Bitmap& bitmap) {
+                 if (!m_active || m_url != url || m_modified != modified || bitmap.isNull()) return;
+                 if (bitmap.format() != ui::Bitmap::Format::Argb32Premultiplied) return;
+diff --git a/src/views/browserextras.h b/src/views/browserextras.h
+index 43f204e..4ad2b07 100644
+--- a/src/views/browserextras.h
++++ b/src/views/browserextras.h
+@@ -43,7 +43,7 @@ private:
+     ui::DialogButton* m_previous;
+     ui::DialogButton* m_next;
+     std::vector<Tile> m_tiles;
+-    base::Subscription m_thumbnail;
++    base::Subscription m_thumbnail,m_small;
+     std::string m_url;
+     int64_t m_modified = 0;
+     bool m_gallery = false;
+diff --git a/src/views/folderpage.cpp b/src/views/folderpage.cpp
+index a95b764..5a6e97d 100644
+--- a/src/views/folderpage.cpp
++++ b/src/views/folderpage.cpp
+@@ -490,6 +490,22 @@ void FolderPage::updateColumns()
+     for(auto& e:m_chain) raiseChild(e.divider);
+     raiseChild(m_summary);
+     raiseChild(m_track);
++    const auto pan=[this](const ui::ScrollEvent& e){
++        auto* track=static_cast<ColumnTrack*>(m_track);
++        if(!track->isVisible())return false;
++        double dx=e.deltaX;
++        if((e.modifiers & ui::ShiftModifier) && !dx) dx=e.deltaY;
++        else if(std::abs(dx)<std::abs(e.deltaY))return false;
++        if(!e.precise){
++            const auto units=e.value120X ? e.value120X : ((e.modifiers & ui::ShiftModifier)?e.value120Y:0);
++            dx=units?units*0.65:dx*4;
++        }
++        if(dx==0)return false;
++        m_shift=std::clamp(m_shift-dx,0.,std::max(0.,track->total-track->geometry().width));
++        requestLayout();return true;
++    };
++    if(m_view)m_view->columnScroll=pan;
++    for(auto& pane:m_chain)pane.view->columnScroll=pan;
+     m_parentView=m_chain.empty()?nullptr:m_chain.back().view;
+     requestLayout();
+ }
+diff --git a/src/views/folderview.h b/src/views/folderview.h
+index 3b0e89a..6d94450 100644
+--- a/src/views/folderview.h
++++ b/src/views/folderview.h
+@@ -113,6 +113,11 @@ public:
+         m_chooserMultiple = multiple;
+     }
+     // A double click on an item, instead of opening the selection; its model row.
++    std::function<bool(const ui::ScrollEvent&)> columnScroll;
++    bool scroll(const ui::ScrollEvent& e) override {
++        if(columnScroll && columnScroll(e)) return true;
++        return ui::ScrollView::scroll(e);
++    }
+     std::function<void(int row)> onFolderClick;
+     std::function<void(int row)> onActivated;
+     std::function<bool(int row, uint32_t modifiers)> onAlternateActivation;
+diff --git a/src/views/listview.cpp b/src/views/listview.cpp
+index 76da023..67748e4 100644
+--- a/src/views/listview.cpp
++++ b/src/views/listview.cpp
+@@ -91,6 +91,7 @@ public:
+     {
+         setTouchBehavior(ui::TouchBehavior::HorizontalDrag);
+         setName("listHeader");
++        setTracksHover(true);
+         for (int i = 0; i < 5; ++i) {
+             m_titles[i] = addChild<ui::Label>();
+             m_titles[i]->setElide(ui::Label::Elide::Right);
+@@ -140,7 +141,7 @@ protected:
+             {c.sizeX(), c.showSize()},     {c.typeX(), c.showType()},
+         };
+         for (int i = 0; i < 4; ++i) {
+-            if (edges[i].second && std::abs(point.x - (left + edges[i].first)) <= 4.5)
++            if (edges[i].second && std::abs(point.x - (left + edges[i].first)) <= 6.5)
+                 return i;
+         }
+         return -1;
+@@ -206,9 +207,9 @@ protected:
+                 continue;
+             const bool active = handleAt(m_hover) == i || m_dragging == i;
+             const double x = left + edges[i].first - 4.5;
+-            const double lineHeight = height * 0.5;
++            const double lineHeight = height * (active ? 0.88 : 0.55);
+             painter.drawRoundedRect({x + centeredStart(9, 1), centeredStart(height, lineHeight), 1, lineHeight}, {},
+-                                    style::textAlpha(active ? 0.3 : 0.12));
++                                    style::textAlpha(active ? 0.92 : 0.29));
+         }
+     }
+ 
+@@ -229,6 +230,7 @@ protected:
+     void pointerMove(const ui::PointerEvent& event) override
+     {
+         m_hover = event.position;
++        setCursorShape(cursorShape());
+         if (m_dragging < 0) {
+             requestPaint();
+             return;
+@@ -634,7 +636,7 @@ void FolderListView::loadColumns()
+ 
+ double FolderListView::headerHeight() const
+ {
+-    return topInset() + ListColumns::headerHeight();
++    return topInset() + (onFolderClick ? 0 : ListColumns::headerHeight());
+ }
+ 
+ void FolderListView::sortBy(int mode)
+@@ -683,6 +685,7 @@ void FolderListView::layout()
+     m_columns.trash = model().isTrash();
+     FolderView::layout();
+     m_header->setBackground(topInset() > 0 ? std::nullopt : std::optional(ui::Theme::current().secondBackground));
++    m_header->setVisible(!onFolderClick);
+     m_header->setGeometry({0, topInset(), geometry().width, ListColumns::headerHeight()});
+     raiseChild(m_header);
+     m_header->requestLayout();

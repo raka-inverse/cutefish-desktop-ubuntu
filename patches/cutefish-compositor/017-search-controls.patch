@@ -1,0 +1,208 @@
+diff --git a/src/accelerators/accelerator_actions.cpp b/src/accelerators/accelerator_actions.cpp
+index 79ecebe..a860b5b 100644
+--- a/src/accelerators/accelerator_actions.cpp
++++ b/src/accelerators/accelerator_actions.cpp
+@@ -15,7 +15,8 @@ namespace cutefish::accelerators {
+ 
+ namespace {
+ 
+-constexpr std::array<std::pair<AcceleratorAction, const char *>, 51> kActionNames = {{
++constexpr std::array<std::pair<AcceleratorAction, const char *>, 52> kActionNames = {{
++        {AcceleratorAction::ToggleCutefishSearch, "toggle-cutefish-search"},
+         {AcceleratorAction::ToggleAppList, "toggle-app-list"},
+         {AcceleratorAction::LockScreen, "lock-screen"},
+         {AcceleratorAction::CycleForwardMru, "cycle-forward-mru"},
+diff --git a/src/accelerators/accelerator_actions.h b/src/accelerators/accelerator_actions.h
+index 58faf92..52be97e 100644
+--- a/src/accelerators/accelerator_actions.h
++++ b/src/accelerators/accelerator_actions.h
+@@ -21,6 +21,7 @@ namespace cutefish::accelerators {
+ // is free to change.
+ enum class AcceleratorAction : uint32_t {
+     ToggleAppList,
++    ToggleCutefishSearch,
+     LockScreen,
+ 
+     CycleForwardMru,
+diff --git a/src/accelerators/accelerator_controller.cpp b/src/accelerators/accelerator_controller.cpp
+index cab3c67..7704104 100644
+--- a/src/accelerators/accelerator_controller.cpp
++++ b/src/accelerators/accelerator_controller.cpp
+@@ -191,6 +191,8 @@ bool AcceleratorController::canPerformAction(AcceleratorAction action,
+         return commands::canMoveActiveWindowBetweenDisplays(m_context);
+     case AcceleratorAction::ToggleAppList:
+         return canHandleToggleAppList(accelerator, m_launchpadStateMachine);
++    case AcceleratorAction::ToggleCutefishSearch:
++        return m_context.delegate != nullptr;
+     case AcceleratorAction::WindowCycleSnapLeft:
+     case AcceleratorAction::WindowCycleSnapRight:
+         return commands::canWindowSnap(m_context);
+@@ -276,6 +278,9 @@ void AcceleratorController::performAction(AcceleratorAction action, const Accele
+     case AcceleratorAction::ToggleAppList:
+         commands::toggleAppList(m_context);
+         break;
++    case AcceleratorAction::ToggleCutefishSearch:
++        if (m_context.delegate) m_context.delegate->runCommand("/usr/bin/cutefish-search");
++        break;
+     case AcceleratorAction::ToggleFullscreen:
+         commands::toggleFullscreen(m_context);
+         break;
+diff --git a/src/accelerators/accelerator_table.h b/src/accelerators/accelerator_table.h
+index 1fa63c3..dd8f8a8 100644
+--- a/src/accelerators/accelerator_table.h
++++ b/src/accelerators/accelerator_table.h
+@@ -34,6 +34,7 @@ struct AcceleratorData {
+ // is fullscreen.
+ inline constexpr auto kAcceleratorData = std::to_array<AcceleratorData>({
+         {false, XKB_KEY_Super_L, NoModifier, AcceleratorAction::ToggleAppList},
++        {true, XKB_KEY_space, MetaDown, AcceleratorAction::ToggleCutefishSearch},
+         {true, XKB_KEY_l, MetaDown, AcceleratorAction::LockScreen},
+ 
+         {true, XKB_KEY_Tab, AltDown, AcceleratorAction::CycleForwardMru},
+@@ -95,6 +96,7 @@ inline constexpr auto kAcceleratorData = std::to_array<AcceleratorData>({
+ 
+ // Command reaches the compositor as Meta, so MetaDown reads as Command.
+ inline constexpr auto kCommandAcceleratorData = std::to_array<AcceleratorData>({
++        {true, XKB_KEY_space, MetaDown, AcceleratorAction::ToggleCutefishSearch},
+         {true, XKB_KEY_q, ControlDown | MetaDown, AcceleratorAction::LockScreen},
+ 
+         {true, XKB_KEY_Tab, MetaDown, AcceleratorAction::CycleForwardMru},
+diff --git a/src/shell/controlcenter/panel_style.cpp b/src/shell/controlcenter/panel_style.cpp
+index 7ea7dda..52302c0 100644
+--- a/src/shell/controlcenter/panel_style.cpp
++++ b/src/shell/controlcenter/panel_style.cpp
+@@ -125,7 +125,7 @@ render::GlassParams panelGlass(bool dark)
+ {
+     // Status panels carry text, controls and changing readings; increase
+     // the default frost's tint without extra blur passes or heavier geometry.
+-    return dark ? popupGlass(0.17, 0.17, 0.19, 0.72) : popupGlass(1, 1, 1, 0.72);
++    return dark ? popupGlass(0.17, 0.17, 0.19, 0.48) : popupGlass(1, 1, 1, 0.54);
+ }
+ 
+ render::GlassParams panelGlass()
+diff --git a/src/shell/menubar/menu_bar.cpp b/src/shell/menubar/menu_bar.cpp
+index 62d9cbc..eb3b552 100644
+--- a/src/shell/menubar/menu_bar.cpp
++++ b/src/shell/menubar/menu_bar.cpp
+@@ -22,8 +22,8 @@ namespace dbus = base::dbus;
+ static const base::LogCategory cfMenuBar("cutefish.shell.menubar");
+ 
+ static const char *const kControlKeys[] = {"MenuBar/ShowWiFi", "MenuBar/ShowBattery", "MenuBar/ShowSound",
+-                                           "MenuBar/ShowBluetooth"};
+-static constexpr bool kControlDefaults[] = {true, true, true, false};
++                                           "MenuBar/ShowBluetooth","MenuBar/ShowSearch","MenuBar/ShowWidgets","MenuBar/ShowWeather"};
++static constexpr bool kControlDefaults[] = {true, true, true, false, true, false, false};
+ static const char *const kBackgroundKey = "MenuBar/ShowBackground";
+ 
+ namespace {
+@@ -180,6 +180,9 @@ void MenuBar::setBackgroundShown(bool shown)
+ 
+ std::optional<MenuBar::Control> MenuBar::controlFromName(const std::string &name)
+ {
++    if(name=="search") return Control::Search;
++    if(name=="widgets") return Control::Widgets;
++    if(name=="weather") return Control::Weather;
+     if (name == "wifi")
+         return Control::WiFi;
+     if (name == "battery")
+diff --git a/src/shell/menubar/menu_bar.h b/src/shell/menubar/menu_bar.h
+index 742a55e..75b44f7 100644
+--- a/src/shell/menubar/menu_bar.h
++++ b/src/shell/menubar/menu_bar.h
+@@ -40,7 +40,7 @@ public:
+         WiFi,
+         Battery,
+         Sound,
+-        Bluetooth,
++        Bluetooth, Search, Widgets, Weather,
+     };
+ 
+     // `tasks` may be null.
+@@ -85,7 +85,7 @@ public:
+     base::Signal<> backgroundChanged;
+ 
+ private:
+-    static constexpr int kControlCount = 4;
++    static constexpr int kControlCount = 7;
+ 
+     void reloadLanguage();
+     void updateTimeFormat();
+@@ -105,7 +105,7 @@ private:
+     base::dbus::Match m_languageChanged;
+     base::Job m_language;
+     base::Job m_controlsLoad;
+-    std::array<bool, kControlCount> m_controlShown {true, true, true, false};
++    std::array<bool, kControlCount> m_controlShown {true, true, true, false, true, false, false};
+     std::array<bool, kControlCount> m_controlSet {};
+     bool m_backgroundShown = false;
+     bool m_backgroundSet = false;
+diff --git a/src/shell/menubar/menu_bar_window.cpp b/src/shell/menubar/menu_bar_window.cpp
+index 59c06a4..643d086 100644
+--- a/src/shell/menubar/menu_bar_window.cpp
++++ b/src/shell/menubar/menu_bar_window.cpp
+@@ -41,6 +41,7 @@
+ 
+ using cutefish::i18n::tr;
+ 
++#include "base/process.h"
+ namespace cutefish::shell {
+ 
+ using Panel = MenuBarPanels::Panel;
+@@ -180,6 +181,17 @@ MenuBarWindow::MenuBarWindow(Shell *shell, std::unique_ptr<MenuBar> menuBar)
+     m_network = statusIcon("network", Panel::Network, MenuBar::Control::WiFi);
+     m_battery = statusIcon("battery", Panel::Battery, MenuBar::Control::Battery);
+     m_battery->setIconWidth(BarContext::kIconSize + 6);
++    auto appIcon=[this](const char* id,const char* text,const char* program) {
++        auto *icon=m_root->addChild<StatusIcon>(this);
++        icon->setName(id);
++        icon->setIconWidth(0);
++        icon->setLabel(text);
++        icon->onClicked=[program](const ui::PointerEvent&){base::Process::startDetached(program);};
++        return icon;
++    };
++    m_searchRC=appIcon("search","⌕","/usr/bin/cutefish-search");
++    m_widgetsRC=appIcon("widgets","▦","/usr/bin/cutefish-widgets");
++    m_weatherRC=appIcon("weather","☀","/usr/bin/cutefish-weather");
+     m_control = statusIcon("control", Panel::ControlCenter, std::nullopt);
+     m_control->setIconName("control");
+     m_clock = m_root->addChild<ClockItem>(this);
+@@ -336,7 +348,7 @@ void MenuBarWindow::updateLook()
+     if (wm::StatusItems *items = m_shell->windowManager() ? m_shell->windowManager()->statusItems() : nullptr) {
+         items->setAppearance(light, textColor().argb());
+     }
+-    for (StatusIcon *icon : {m_volume, m_bluetooth, m_network, m_battery, m_control})
++    for (StatusIcon *icon : {m_volume, m_bluetooth, m_network, m_battery, m_searchRC, m_widgetsRC, m_weatherRC, m_control})
+         icon->updateLook();
+     m_clock->updateLook();
+     m_recording->updateLook();
+@@ -422,6 +434,9 @@ void MenuBarWindow::setIndicators(MenuBarIndicators *indicators)
+ void MenuBarWindow::updateIndicators()
+ {
+     const MenuBarIndicators::Audio audio = m_indicators ? m_indicators->audio() : MenuBarIndicators::Audio();
++    m_searchRC->setVisible(m_menuBar->isControlShown(MenuBar::Control::Search));
++    m_widgetsRC->setVisible(m_menuBar->isControlShown(MenuBar::Control::Widgets));
++    m_weatherRC->setVisible(m_menuBar->isControlShown(MenuBar::Control::Weather));
+     m_volume->setVisible(audio.hasSink && m_menuBar->isControlShown(MenuBar::Control::Sound));
+     const double level = audio.hasSink ? audio.volume * 100.0 : -1;
+     const char *volumeIcon = level <= 0 ? "audio-volume-muted-symbolic"
+@@ -486,7 +501,7 @@ void MenuBarWindow::layoutRow()
+     preferred(m_statusItems, m_statusItems->preferredWidth());
+     m_tray->setVisible(m_tray->count() > 0);
+     preferred(m_tray, m_tray->preferredWidth());
+-    for (StatusIcon *icon : {m_volume, m_bluetooth, m_network, m_battery, m_control})
++    for (StatusIcon *icon : {m_volume, m_bluetooth, m_network, m_battery, m_searchRC, m_widgetsRC, m_weatherRC, m_control})
+         preferred(icon, icon->preferredWidth());
+     preferred(m_clock, m_clock->preferredWidth());
+     m_root->requestLayout();
+diff --git a/src/shell/menubar/menu_bar_window.h b/src/shell/menubar/menu_bar_window.h
+index 07f8ff7..e621fe0 100644
+--- a/src/shell/menubar/menu_bar_window.h
++++ b/src/shell/menubar/menu_bar_window.h
+@@ -124,6 +124,7 @@ private:
+     StopItem *m_agentControl = nullptr;
+     StatusItemsView *m_statusItems = nullptr;
+     SystemTrayView *m_tray = nullptr;
++    StatusIcon *m_searchRC = nullptr, *m_widgetsRC = nullptr, *m_weatherRC = nullptr;
+     StatusIcon *m_volume = nullptr;
+     StatusIcon *m_bluetooth = nullptr;
+     StatusIcon *m_network = nullptr;
