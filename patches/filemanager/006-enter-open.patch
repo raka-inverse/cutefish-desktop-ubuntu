@@ -1,0 +1,28 @@
+diff --git a/src/views/folderpage.cpp b/src/views/folderpage.cpp
+index 5a6e97d..c990a32 100644
+--- a/src/views/folderpage.cpp
++++ b/src/views/folderpage.cpp
+@@ -681,8 +681,8 @@ bool FolderPage::handleKey(const ui::KeyEvent& event)
+     if (ui::commandKeys()) {
+         // Command reaches us as Ctrl; outside text fields these go to the file view.
+         if (modifiers == ui::NoModifier && (key == ui::key::Return || key == ui::key::KeypadEnter)) {
+-            if (!event.repeat && model.selectionCount() == 1 && model.action("rename").enabled)
+-                model.requestRename.emit();
++            if (!event.repeat)
++                model.openSelected();
+             return true;
+         }
+         if (modifiers == ui::ControlModifier) {
+diff --git a/src/views/folderwindow.cpp b/src/views/folderwindow.cpp
+index 3423835..7856820 100644
+--- a/src/views/folderwindow.cpp
++++ b/src/views/folderwindow.cpp
+@@ -1579,7 +1579,7 @@ void FolderWindow::buildMainMenu()
+         prepare();
+         // The folder's keys differ between the two shortcut conventions.
+         if (ui::commandKeys()) {
+-            file->setItemKeyEquivalent(rename, "Return", 0);
++            file->setItemKeyEquivalent(rename, "F2", 0);
+             file->setItemKeyEquivalent(properties, "i", ui::ControlModifier);
+             file->setItemKeyEquivalent(trash, "BackSpace", ui::ControlModifier);
+         } else {

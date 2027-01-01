@@ -1,0 +1,194 @@
+diff --git a/src/core/thumbnails.cpp b/src/core/thumbnails.cpp
+index e17a089..24c72d0 100644
+--- a/src/core/thumbnails.cpp
++++ b/src/core/thumbnails.cpp
+@@ -10,6 +10,7 @@
+ #include "cutefish/files/thumbnails/thumbnail_cache.h"
+ 
+ #include <deque>
++#include <algorithm>
+ #include <map>
+ #include <tuple>
+ 
+@@ -152,13 +153,19 @@ base::Subscription load(const std::string& path, int64_t modified, int width, in
+     }
+ 
+     auto [request, added] = c.waiting.try_emplace(key);
++    // Selected previews get priority over pending background list work.
+     if (added) {
+-        c.queued.push_back(key);
++        if (width==768 && height==768) c.queued.push_front(key);
++        else c.queued.push_back(key);
+         if (!c.scheduled) {
+             c.scheduled = true;
+             base::EventLoop::current()->post(dispatch);
+         }
+     }
++    if (!added && width==96 && height==96) {
++        auto it=std::find_if(c.queued.begin(),c.queued.end(),[&](const Key& k){return k.tie()==key.tie();});
++        if(it!=c.queued.end())std::rotate(c.queued.begin(),it,it+1);
++    }
+     return request->second.connect(std::move(done));
+ }
+ 
+diff --git a/src/desktop/desktopwindow.cpp b/src/desktop/desktopwindow.cpp
+index 093d8e2..b593f7d 100644
+--- a/src/desktop/desktopwindow.cpp
++++ b/src/desktop/desktopwindow.cpp
+@@ -75,7 +75,7 @@ public:
+         mask=signature.str();
+         window()->setBackgroundBlur(mask.empty()?ui::RectF{}:ui::RectF{x,y,right-x,bottom-y},0);
+         window()->setBackgroundBlurShape(shape);
+-        ui::GlassMaterial mat;mat.blurSigma=9;mat.tintRed=.10;mat.tintGreen=.15;mat.tintBlue=.23;mat.tintAlpha=.32;mat.displacement=12;
++        ui::GlassMaterial mat;mat.blurSigma=12;mat.tintRed=.10;mat.tintGreen=.15;mat.tintBlue=.23;mat.tintAlpha=.32;mat.displacement=12;
+         if(mask.empty())window()->setBackgroundGlass(std::nullopt);
+         else window()->setBackgroundGlass(mat);
+     }
+diff --git a/src/desktop/rcwidgets.h b/src/desktop/rcwidgets.h
+index e521ca7..d80cdf9 100644
+--- a/src/desktop/rcwidgets.h
++++ b/src/desktop/rcwidgets.h
+@@ -179,8 +179,8 @@ public:
+         auto r=localRect();double w=r.width,h=r.height;
+         const ui::Color white{255,255,255,245};
+         bool mono=monoStyle;
+-        auto top=mono?ui::Color{95,100,109,118}:type=="Weather"?ui::Color{39,138,221,134}:ui::Color{84,113,153,85};
+-        auto bottom=mono?ui::Color{27,30,34,164}:ui::Color{18,39,72,125};
++        auto top=mono?ui::Color{95,100,109,118}:type=="Weather"?ui::Color{39,138,221,134}:ui::Color{84,113,153,62};
++        auto bottom=mono?ui::Color{27,30,34,164}:ui::Color{18,39,72,110};
+         p.fillRoundedRect(r,24,ui::LinearGradient::vertical(r,top,bottom));
+         p.drawRoundedRect(r,{24},{0,0,0,0},1,ui::Color{255,255,255,112});
+         if(type=="Calendar")p.fillRoundedRect(highlight,highlight.height/2,monoStyle?ui::Color{105,112,125,255}:ui::Color{246,78,76,255});
+diff --git a/src/preview/previewwindow.cpp b/src/preview/previewwindow.cpp
+index 243dc35..f49d531 100644
+--- a/src/preview/previewwindow.cpp
++++ b/src/preview/previewwindow.cpp
+@@ -591,23 +591,35 @@ public:
+ 
+     void setImage(const PreviewFile& file, ui::SizeF prepared, double ratio)
+     {
++        m_draftRequest={};
+         draft->setVisible(false);
+         draft->setPixels(0,0,nullptr,0,true);
+         auto path=base::url::toLocalFile(file.url).value_or(std::string());
+         struct stat st{};
+         if(!file.animated && !path.empty() && !thumbnails::isOnMount(path) && stat(path.c_str(),&st)==0){
+-            for(int size:{768,96}){
++            for(int size:{96,768}){
+                 auto bitmap=thumbnails::cached(path,st.st_mtime,size,size);
+                 if(bitmap.isNull() || bitmap.format()!=ui::Bitmap::Format::Argb32Premultiplied)continue;
+                 draft->setPixels(bitmap.width(),bitmap.height(),reinterpret_cast<const uint32_t*>(bitmap.constBits()),bitmap.stride(),true);
+                 draft->setVisible(true);break;
+             }
+         }
++        if (!draft->isVisible() && !file.animated && !file.vector && !path.empty()
++            && S_ISREG(st.st_mode) && st.st_size>1024*1024) {
++            m_draftRequest=thumbnails::load(path,st.st_mtime,96,96,[this](const ui::Bitmap& b){
++                if(!viewer->isLoading()||b.isNull()||b.format()!=ui::Bitmap::Format::Argb32Premultiplied)return;
++                draft->setPixels(b.width(),b.height(),reinterpret_cast<const uint32_t*>(b.constBits()),b.stride(),true);
++                draft->setVisible(true);
++                busy->setVisible(false);
++                busy->setRunning(false);
++            });
++        }
+         const ui::ImageInfo info {true, file.width, file.height, file.animated, file.vector};
+         viewer->setImage(base::url::toLocalFile(file.url).value_or(std::string()), info, prepared, ratio);
+         updateStatus();
+     }
+ 
++    base::Subscription m_draftRequest;
+     ui::ImageView* draft;
+     ui::ZoomableImageView* viewer;
+     ui::BusyIndicator* busy;
+@@ -639,7 +651,7 @@ private:
+         m_wasLoading = loading;
+         if(!loading)draft->setVisible(false);
+         busy->setVisible(loading && m_elapsed && !draft->isVisible());
+-        busy->setRunning(loading && m_elapsed);
++        busy->setRunning(loading && m_elapsed && !draft->isVisible());
+         failed->setVisible(viewer->hasFailed());
+     }
+ 
+diff --git a/src/views/folderpage.cpp b/src/views/folderpage.cpp
+index c990a32..42bb46d 100644
+--- a/src/views/folderpage.cpp
++++ b/src/views/folderpage.cpp
+@@ -447,7 +447,7 @@ void FolderPage::updateColumns()
+         }
+         std::reverse(paths.begin(),paths.end());
+     }
+-    m_shift=0;
++    m_shift=0;m_panHorizontal=false;
+     while(m_chain.size()>paths.size()) {
+         auto entry=m_chain.back();
+         m_chain.pop_back();
+@@ -494,13 +494,15 @@ void FolderPage::updateColumns()
+         auto* track=static_cast<ColumnTrack*>(m_track);
+         if(!track->isVisible())return false;
+         double dx=e.deltaX;
++        if(e.stop){m_panHorizontal=false;return false;}
+         if((e.modifiers & ui::ShiftModifier) && !dx) dx=e.deltaY;
+-        else if(std::abs(dx)<std::abs(e.deltaY))return false;
++        else if(!m_panHorizontal && !e.value120X && std::abs(dx)<std::abs(e.deltaY))return false;
++        if(e.precise && dx!=0)m_panHorizontal=true;
+         if(!e.precise){
+             const auto units=e.value120X ? e.value120X : ((e.modifiers & ui::ShiftModifier)?e.value120Y:0);
+             dx=units?units*0.65:dx*4;
+         }
+-        if(dx==0)return false;
++        if(dx==0)return m_panHorizontal;
+         m_shift=std::clamp(m_shift-dx,0.,std::max(0.,track->total-track->geometry().width));
+         requestLayout();return true;
+     };
+@@ -538,7 +540,7 @@ void FolderPage::layout()
+         double total=0;
+         if(columns) for(auto& e:m_chain)total+=e.width;
+         const double viewport=std::max(0.,rect.width-right);
+-        const double overflow=columns?std::max(0.,total+210.-viewport):0.;
++        const double overflow=columns?std::max(0.,total+std::min(360.,viewport*.65)-viewport):0.;
+         m_shift=std::clamp(m_shift,0.,overflow);
+         double left=m_shift-overflow;
+         auto* track=static_cast<ColumnTrack*>(m_track);
+diff --git a/src/views/folderpage.h b/src/views/folderpage.h
+index f9caa1c..befc358 100644
+--- a/src/views/folderpage.h
++++ b/src/views/folderpage.h
+@@ -116,6 +116,7 @@ private:
+     std::vector<Ancestor> m_chain;
+     ui::View* m_track = nullptr;
+     double m_shift = 0;
++    bool m_panHorizontal = false;
+     ui::HeaderBackdrop* m_backdrop = nullptr;
+     ui::Label* m_noResults;
+     class SearchPathStrip* m_pathStrip = nullptr;
+diff --git a/src/views/listview.cpp b/src/views/listview.cpp
+index 67748e4..cc1b856 100644
+--- a/src/views/listview.cpp
++++ b/src/views/listview.cpp
+@@ -102,7 +102,7 @@ public:
+     bool acceptsPointer() const override { return true; }
+     ui::CursorShape cursorShape() const override
+     {
+-        return handleAt(m_hover) >= 0 || m_dragging >= 0 ? ui::CursorShape::ResizeHorizontal
++        return handleAt(m_hover) >= 0 || m_dragging >= 0 ? ui::CursorShape::ColumnResize
+                                                          : ui::CursorShape::Default;
+     }
+     void setBackground(std::optional<ui::Color> color) { m_background = color; }
+@@ -141,7 +141,7 @@ protected:
+             {c.sizeX(), c.showSize()},     {c.typeX(), c.showType()},
+         };
+         for (int i = 0; i < 4; ++i) {
+-            if (edges[i].second && std::abs(point.x - (left + edges[i].first)) <= 6.5)
++            if (edges[i].second && std::abs(point.x - (left + edges[i].first)) <= 7.5)
+                 return i;
+         }
+         return -1;
+@@ -208,7 +208,7 @@ protected:
+             const bool active = handleAt(m_hover) == i || m_dragging == i;
+             const double x = left + edges[i].first - 4.5;
+             const double lineHeight = height * (active ? 0.88 : 0.55);
+-            painter.drawRoundedRect({x + centeredStart(9, 1), centeredStart(height, lineHeight), 1, lineHeight}, {},
++            painter.drawRoundedRect({x + centeredStart(9, active ? 3 : 1), centeredStart(height, lineHeight), active ? 3. : 1., lineHeight}, {},
+                                     style::textAlpha(active ? 0.92 : 0.29));
+         }
+     }
