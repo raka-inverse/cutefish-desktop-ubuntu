@@ -1,0 +1,407 @@
+diff --git a/src/core/preferences.cpp b/src/core/preferences.cpp
+index fba59ba..69fd41b 100644
+--- a/src/core/preferences.cpp
++++ b/src/core/preferences.cpp
+@@ -38,6 +38,7 @@ Preferences::Preferences(const std::string& path)
+     m_maximumIconSize = int(s.intValue("maximumIconSize", m_maximumIconSize));
+     m_minimumIconSize = int(s.intValue("minimumIconSize", m_minimumIconSize));
+     m_gridIconSize = s.doubleValue("gridIconSize", m_gridIconSize);
++    galleryRatio = std::clamp(s.doubleValue("galleryRatio", .66), .25, .8);
+     m_sidebarWidth = s.doubleValue("sidebarWidth", m_sidebarWidth);
+     m_showHiddenFiles = s.boolValue("showHiddenFiles", m_showHiddenFiles);
+     m_showStatusBar = s.boolValue("showStatusBar", m_showStatusBar);
+@@ -94,6 +95,7 @@ void Preferences::save()
+     s.setValue("maximumIconSize", m_maximumIconSize);
+     s.setValue("minimumIconSize", m_minimumIconSize);
+     s.setValue("gridIconSize", m_gridIconSize);
++    s.setValue("galleryRatio", galleryRatio);
+     s.setValue("sidebarWidth", m_sidebarWidth);
+     s.setValue("showHiddenFiles", m_showHiddenFiles);
+     s.setValue("showStatusBar", m_showStatusBar);
+diff --git a/src/core/preferences.h b/src/core/preferences.h
+index b722fa7..eeb34c6 100644
+--- a/src/core/preferences.h
++++ b/src/core/preferences.h
+@@ -110,6 +110,8 @@ public:
+     void setGridIconSize(double size);
+ 
+     // The width new windows open their sidebar at.
++    double galleryRatio = .66;
++    void saveGallery(double r) { galleryRatio = r; save(); }
+     double sidebarWidth() const { return m_sidebarWidth; }
+     void setSidebarWidth(double width);
+ 
+diff --git a/src/views/browserextras.cpp b/src/views/browserextras.cpp
+index 7aff475..ff2fcdf 100644
+--- a/src/views/browserextras.cpp
++++ b/src/views/browserextras.cpp
+@@ -164,12 +164,13 @@ void FileSummary::layout()
+     m_details->setGeometry({10, 36+imgH, std::max(0., w-20), 24});
+     if (m_gallery) {
+         const double y = std::max(0., h - rail);
+-        const double cell = std::max(0., (w - 80) / double(m_tiles.size()));
++        const double cell = std::clamp((w - 80) / double(m_tiles.size()), 0., 132.);
++        const double startX = (w - cell * double(m_tiles.size())) / 2;
+         m_previous->setGeometry({4, y+18, 30, 36});
+         m_next->setGeometry({w-34, y+18, 30, 36});
+         for (size_t i=0; i<m_tiles.size(); ++i) {
+             auto& tile=m_tiles[i];
+-            const double x=40+i*cell;
++            const double x=startX+i*cell;
+             tile.button->setGeometry({x+2, y+2, std::max(0., cell-4), 68});
+             tile.icon->setGeometry({x+std::max(0., (cell-32)/2), y+7, std::min(32., cell), 32});
+             tile.image->setGeometry({x+4,y+5,std::max(0.,cell-8),36});
+diff --git a/src/views/folderpage.cpp b/src/views/folderpage.cpp
+index eb86319..a95b764 100644
+--- a/src/views/folderpage.cpp
++++ b/src/views/folderpage.cpp
+@@ -24,6 +24,8 @@
+ #include "ui/shortcut_convention.h"
+ #include "ui/cell_layout.h"
+ #include "ui/theme.h"
++#include "ui/sidebar_divider.h"
++#include "ui/color_provider.h"
+ 
+ #include <algorithm>
+ 
+@@ -35,6 +37,47 @@ namespace fm {
+ static constexpr double kSmallSpacing = 6;
+ static constexpr double kLargeSpacing = 12;
+ 
++class ColumnTrack : public ui::View {
++public:
++    double total = 0, offset = 0;
++    std::function<void(double)> onSlide;
++    bool acceptsPointer() const override { return true; }
++protected:
++    void paint(ui::Painter& p) override {
++        const double w = geometry().width;
++        if (total>w && w>0) p.fillRect({offset*w/total,2,w*w/total,6},ui::Theme::current().disabledText);
++    }
++    void pointerPress(const ui::PointerEvent& e) override {
++        if (e.button == ui::MouseButton::Left) pointerMove(e);
++    }
++    void pointerMove(const ui::PointerEvent& e) override {
++        const double w=geometry().width;
++        if (onSlide && w>0) onSlide(e.position.x*total/w-w/2);
++    }
++};
++
++class GalleryDivider : public ui::View {
++public:
++    std::function<void(double)> onDrag;
++    std::function<void()> finish;
++    bool acceptsPointer() const override { return true; }
++    ui::CursorShape cursorShape() const override { return ui::CursorShape::ResizeVertical; }
++protected:
++    void paint(ui::Painter& p) override {
++        p.fillRect({0, 3, geometry().width, 1}, ui::color(ui::ColorId::Separator));
++        p.fillRect({std::max(0.,geometry().width/2-16), 2, 32, 3}, ui::color(ui::ColorId::Separator));
++    }
++    void pointerPress(const ui::PointerEvent& e) override {
++        if (e.button == ui::MouseButton::Left) dragging = true;
++    }
++    void pointerMove(const ui::PointerEvent& e) override {
++        if (dragging && onDrag) onDrag(mapToWindow(e.position).y);
++    }
++    void pointerRelease(const ui::PointerEvent&) override { if (dragging && finish) finish(); dragging = false; }
++private:
++    bool dragging = false;
++};
++
+ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+     : m_model(std::make_unique<FolderModel>(host))
+     , m_preview(std::make_unique<PreviewClient>())
+@@ -48,6 +91,24 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+ 
+     FolderModel& model = *m_model;
+     m_summary = addChild<FileSummary>(model);
++    auto* divider = addChild<GalleryDivider>();
++    m_galleryDivider = divider;
++    m_galleryFraction=Preferences::instance().galleryRatio;
++    divider->finish=[this]{ Preferences::instance().saveGallery(m_galleryFraction); };
++    auto* track=addChild<ColumnTrack>();
++    m_track=track;
++    track->setVisible(false);
++    track->onSlide=[this,track](double offset){
++        m_shift=std::max(0.,track->total-track->geometry().width-offset);
++        requestLayout();
++    };
++    divider->setVisible(false);
++    divider->onDrag = [this](double y) {
++        const double available = geometry().height - m_headerHeight;
++        if (available < 240) return;
++        m_galleryFraction = std::clamp((y-mapToWindow({0,0}).y-m_headerHeight)/available, .25, .80);
++        requestLayout();
++    };
+     m_subscriptions.push_back(model.selectionChanged.connect([this] { refreshExtras(); }));
+     m_subscriptions.push_back(model.rowsChanged.connect([this](const ContentsChange&) { refreshExtras(); }));
+     const auto applySort = [this] {
+@@ -322,6 +383,11 @@ void FolderPage::createView()
+         grid->setArrangement(m_arrangement);
+     view->setBottomCornerRadius(ui::Theme::current().windowRadius);
+     m_view = view;
++    if (m_viewMethod == Preferences::Columns)
++        view->onFolderClick=[this](int row){
++            const auto item=m_model->item(row);
++            if(item && item->isDir) openUrl(item->url);
++        };
+     m_preview->attach(m_model.get(), view);
+     view->onContextMenu = [this](ui::PointF position) {
+         if (onContextMenu)
+@@ -371,44 +437,61 @@ void FolderPage::applyViewOptions()
+ }
+ void FolderPage::updateColumns()
+ {
+-    if (m_viewMethod != Preferences::Columns || !m_model->url().starts_with('/') || m_model->url() == "/") {
+-        if (m_parentView) {
+-            std::shared_ptr<View> gone = takeChild(m_parentView);
+-            auto model = std::move(m_parentModel);
+-            base::EventLoop::current()->post([model, gone] {});
+-            m_parentView = nullptr;
+-            m_columnParent.clear();
++    std::vector<std::string> paths;
++    if (m_viewMethod==Preferences::Columns && currentUrl().starts_with('/')) {
++        for (auto path=currentUrl(); path.size()>1;) {
++            path=parentPath(path);
++            if(path.empty()) break;
++            paths.push_back(path);
++            if(path==FolderModel::resolve("~")) break;
+         }
+-        return;
++        std::reverse(paths.begin(),paths.end());
+     }
+-    const auto parent = parentPath(m_model->url());
+-    if (!m_parentView) {
+-        m_parentModel = std::make_shared<FolderModel>();
+-        auto* list = addChild<FolderListView>(*m_parentModel);
+-        m_parentView = list;
+-        list->setName("columnParent");
+-        list->setVisibleColumns(0);
+-        list->setChooserMode(false);
+-        list->onActivated = [this, model = m_parentModel](int row) {
+-            const auto file = model->item(row);
+-            if (file && file->isDir)
+-                openUrl(file->url);
+-        };
+-        list->onKeyPressed = [this, model = m_parentModel](const ui::KeyEvent& e) {
+-            if (e.key != ui::key::Return && e.key != ui::key::Right) return false;
+-            const auto rows = model->selectedRows();
+-            if (rows.size() == 1) {
+-                const auto file = model->item(rows.front());
+-                if (file && file->isDir) openUrl(file->url);
+-            }
+-            return true;
+-        };
++    m_shift=0;
++    while(m_chain.size()>paths.size()) {
++        auto entry=m_chain.back();
++        m_chain.pop_back();
++        std::shared_ptr<View> old=takeChild(entry.view);
++        std::shared_ptr<View> bar=takeChild(entry.divider);
++        base::EventLoop::current()->post([entry,old,bar]{});
+     }
+-    if (parent != m_columnParent) {
+-        m_columnParent = parent;
+-        m_parentModel->setUrl(parent);
++    for(size_t i=0;i<paths.size();++i) {
++        if(i==m_chain.size()){
++            auto model=std::make_shared<FolderModel>();
++            auto* list=addChild<FolderListView>(*model);
++            auto* divider=addChild<ui::SidebarDivider>(140.,480.,220.);
++            m_chain.push_back({model,list,divider});
++            divider->onResized=divider->onFinished=[this,i](double w){
++                if(i<m_chain.size()){m_chain[i].width=w;requestLayout();}
++            };
++            list->setName("columnParent");
++            list->setVisibleColumns(0);
++            list->setChooserMode(false);
++            list->onFolderClick=list->onActivated=[this,model](int row){
++                const auto file=model->item(row);
++                if(file && file->isDir) openUrl(file->url);
++                else if(file) {
++                    openUrl(model->url());
++                    m_model->selectUrlsWhenListed({file->url});
++                }
++            };
++            list->onKeyPressed=[this,model](const ui::KeyEvent& e){
++                if(e.key==ui::key::Left){openUrl(parentPath(model->url()));return true;}
++                if(e.key!=ui::key::Right && e.key!=ui::key::Return)return false;
++                auto rows=model->selectedRows();
++                if(rows.size()==1){auto f=model->item(rows.front());if(f && f->isDir)openUrl(f->url);}
++                return true;
++            };
++        }
++        auto model=m_chain[i].model;
++        if(model->url()!=paths[i]) model->setUrl(paths[i]);
++        model->selectUrlsWhenListed({base::url::fromLocalFile(i+1<paths.size()?paths[i+1]:currentUrl())});
+     }
+-    m_parentModel->selectUrlsWhenListed({base::url::fromLocalFile(m_model->url())});
++    for(auto& e:m_chain) raiseChild(e.divider);
++    raiseChild(m_summary);
++    raiseChild(m_track);
++    m_parentView=m_chain.empty()?nullptr:m_chain.back().view;
++    requestLayout();
+ }
+ void FolderPage::refreshExtras()
+ {
+@@ -432,13 +515,32 @@ void FolderPage::layout()
+         const bool gallery = m_viewMethod == Preferences::Gallery && !m_arrangement;
+         const bool preview = !gallery && !m_arrangement && Preferences::instance().showPreview() && rect.width >= 460;
+         const bool columns = m_parentView && m_viewMethod == Preferences::Columns && rect.width >= 330;
+-        const double left = columns ? std::clamp(rect.width * .34, 150., 250.) : 0;
+         const double right = preview ? std::clamp(rect.width * .32, 180., 280.) : 0;
+-        const double galleryHeight = gallery ? std::max(0., (rect.height - m_headerHeight) * .66) : 0;
+-        if (m_parentView) {
+-            m_parentView->setVisible(columns);
+-            m_parentView->setGeometry({0,0,left,rect.height});
+-            m_parentView->setTopInset(m_headerHeight + kSmallSpacing);
++        const double available=std::max(0.,rect.height-m_headerHeight);
++        const double galleryHeight=gallery?std::clamp(available*m_galleryFraction,
++            std::min(180.,available*.55),std::max(available*.55,available-104.)):0;
++        double total=0;
++        if(columns) for(auto& e:m_chain)total+=e.width;
++        const double viewport=std::max(0.,rect.width-right);
++        const double overflow=columns?std::max(0.,total+210.-viewport):0.;
++        m_shift=std::clamp(m_shift,0.,overflow);
++        double left=m_shift-overflow;
++        auto* track=static_cast<ColumnTrack*>(m_track);
++        track->setVisible(overflow>0);
++        if(overflow>0){
++            track->total=viewport+overflow;track->offset=-left;
++            track->setGeometry({0,rect.height-11,viewport,11});
++            track->requestPaint();
++        }
++        for(auto& e:m_chain){
++            e.view->setVisible(columns && left+e.width>0 && left<viewport);
++            e.divider->setVisible(columns && left+e.width>0 && left+e.width<viewport);
++            if(!columns)continue;
++            e.view->setGeometry({left,0,e.width,std::max(0.,rect.height-(overflow>0?11.:0.))});
++            e.view->setTopInset(m_headerHeight+kSmallSpacing);
++            left+=e.width;
++            e.divider->setSidebarWidth(e.width);
++            e.divider->setGeometry({left-4,m_headerHeight,9,std::max(0.,available-11)});
+         }
+         m_summary->setActive((gallery || preview) && isVisible(), gallery);
+         m_summary->setGeometry(gallery ? ui::RectF{0,m_headerHeight,rect.width,galleryHeight}
+@@ -447,6 +549,11 @@ void FolderPage::layout()
+                                  std::max(0., rect.width-left-right),
+                                  std::max(0., rect.height - (gallery ? m_headerHeight + galleryHeight : 0))};
+         m_view->setGeometry(viewRect);
++        m_galleryDivider->setVisible(gallery);
++        if (gallery) {
++            m_galleryDivider->setGeometry({0,m_headerHeight+galleryHeight-4,rect.width,9});
++            raiseChild(m_galleryDivider);
++        }
+         if (gallery)
+             m_view->setTopInset(0);
+         else if (m_viewMethod != Preferences::Grid)
+@@ -459,7 +566,7 @@ void FolderPage::layout()
+         const bool searching = !m_model->searchText().empty();
+         m_pathStrip->setVisible(searching);
+         m_pathStrip->setGeometry({left, rect.height - 28, viewRect.width, 28});
+-        m_view->setBottomInset(searching ? 28 : 0);
++        m_view->setBottomInset(searching ? 28 : (overflow>0?11:0));
+     }
+ 
+     const FolderModel& model = *m_model;
+diff --git a/src/views/folderpage.h b/src/views/folderpage.h
+index eb36ffd..f9caa1c 100644
+--- a/src/views/folderpage.h
++++ b/src/views/folderpage.h
+@@ -16,6 +16,7 @@
+ #include <vector>
+ 
+ namespace cutefish::ui {
++class SidebarDivider;
+ class HeaderBackdrop;
+ class Label;
+ }
+@@ -101,9 +102,20 @@ private:
+     std::unique_ptr<PreviewClient> m_preview;
+     FolderView* m_view = nullptr;
+     FileSummary* m_summary = nullptr;
++    ui::View* m_galleryDivider = nullptr;
++    double m_galleryFraction = .66;
+     std::shared_ptr<FolderModel> m_parentModel;
+     FolderView* m_parentView = nullptr;
+     std::string m_columnParent;
++    struct Ancestor {
++        std::shared_ptr<FolderModel> model;
++        FolderView* view;
++        ui::SidebarDivider* divider;
++        double width = 220;
++    };
++    std::vector<Ancestor> m_chain;
++    ui::View* m_track = nullptr;
++    double m_shift = 0;
+     ui::HeaderBackdrop* m_backdrop = nullptr;
+     ui::Label* m_noResults;
+     class SearchPathStrip* m_pathStrip = nullptr;
+diff --git a/src/views/folderview.cpp b/src/views/folderview.cpp
+index 961e81d..8e0fa4f 100644
+--- a/src/views/folderview.cpp
++++ b/src/views/folderview.cpp
+@@ -568,7 +568,14 @@ void FolderView::pointerReleased(const ui::PointerEvent& event)
+         m_model.clearSelection();
+         m_model.setSelected(rowOf(m_pressedIndex));
+     }
++    const int clicked = m_pressedIndex >= 0 && !m_rubberBand && !m_model.dragging() &&
++        event.button == ui::MouseButton::Left && event.modifiers == ui::NoModifier && event.clickCount == 1
++        ? rowOf(m_pressedIndex) : -1;
+     pressCanceled();
++    if (clicked >= 0 && onFolderClick) {
++        auto callback = onFolderClick;
++        callback(clicked);
++    }
+ }
+ 
+ void FolderView::clearPressState()
+diff --git a/src/views/folderview.h b/src/views/folderview.h
+index 27f648d..3b0e89a 100644
+--- a/src/views/folderview.h
++++ b/src/views/folderview.h
+@@ -113,6 +113,7 @@ public:
+         m_chooserMultiple = multiple;
+     }
+     // A double click on an item, instead of opening the selection; its model row.
++    std::function<void(int row)> onFolderClick;
+     std::function<void(int row)> onActivated;
+     std::function<bool(int row, uint32_t modifiers)> onAlternateActivation;
+     // A key the view does not take.
+diff --git a/src/views/listview.cpp b/src/views/listview.cpp
+index f70a238..76da023 100644
+--- a/src/views/listview.cpp
++++ b/src/views/listview.cpp
+@@ -215,12 +215,14 @@ protected:
+     void hoverMove(const ui::PointerEvent& event) override
+     {
+         m_hover = event.position;
++        setCursorShape(cursorShape());
+         requestPaint();
+     }
+ 
+     void pointerLeave() override
+     {
+         m_hover = {-100, -100};
++        setCursorShape(cursorShape());
+         requestPaint();
+     }
+ 
+@@ -256,6 +258,7 @@ protected:
+             m_dragging = handle;
+             m_startWidth = widths[handle];
+             m_startX = event.position.x;
++            setCursorShape(cursorShape());
+             return;
+         }
+         m_pressed = event.position;
+@@ -268,6 +271,8 @@ protected:
+             const double widths[] = {c.originWidth, c.dateWidth, c.sizeWidth, c.typeWidth};
+             m_list->setColumnWidth(m_dragging, widths[m_dragging], true);
+             m_dragging = -1;
++            m_hover = event.position;
++            setCursorShape(cursorShape());
+             requestPaint();
+             return;
+         }

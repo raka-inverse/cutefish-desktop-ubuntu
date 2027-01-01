@@ -1,0 +1,122 @@
+diff --git a/src/decoration/decoration_theme.cpp b/src/decoration/decoration_theme.cpp
+index 6939d3e..c98a234 100644
+--- a/src/decoration/decoration_theme.cpp
++++ b/src/decoration/decoration_theme.cpp
+@@ -21,14 +21,14 @@ constexpr render::Color rgb(int r, int g, int b, float a = 1.0f)
+ const Palette kLight {
+     rgb(255, 255, 255), // titleBar
+     rgb(56, 56, 56), // captionActive   #383838
+-    rgb(127, 127, 127), // captionInactive #7F7F7F
++    rgb(100, 103, 110), // captionInactive #7F7F7F
+     rgb(245, 246, 250), // opaqueBackdrop  #F5F6FA
+ };
+ 
+ const Palette kDark {
+     rgb(44, 44, 45), // titleBar        #2C2C2D
+-    rgb(202, 203, 206), // captionActive   #CACBCE
+-    rgb(112, 112, 112), // captionInactive #707070
++    rgb(229, 230, 233), // captionActive   #CACBCE
++    rgb(158, 159, 164), // captionInactive #707070
+     rgb(44, 44, 45), // opaqueBackdrop  #2C2C2D
+ };
+ 
+diff --git a/src/shell/common/applications.cpp b/src/shell/common/applications.cpp
+index 343be87..c7357b3 100644
+--- a/src/shell/common/applications.cpp
++++ b/src/shell/common/applications.cpp
+@@ -130,7 +130,12 @@ DesktopEntryPtr RegistryApplications::resolveWindow(const std::string &appId, co
+                                                     const std::string &executablePath,
+                                                     const std::string &executableName) const
+ {
+-    return m_registry.resolveWindow(appId, windowClass, executablePath, executableName);
++    auto entry = m_registry.resolveWindow(appId, windowClass, executablePath, executableName);
++    if (!entry && (appId == "firefox" || appId == "org.mozilla.firefox" || appId == "firefox_firefox")) {
++        for (const char* id : {"firefox_firefox.desktop", "firefox.desktop", "org.mozilla.firefox.desktop"})
++            if (auto browser = byId(id)) return browser;
++    }
++    return entry;
+ }
+ 
+ const std::vector<DesktopEntryPtr> &RegistryApplications::applications() const
+diff --git a/src/shell/launchpad/launchpad_model.cpp b/src/shell/launchpad/launchpad_model.cpp
+index 9a598e7..f6bcfd1 100644
+--- a/src/shell/launchpad/launchpad_model.cpp
++++ b/src/shell/launchpad/launchpad_model.cpp
+@@ -8,6 +8,7 @@
+ #include <cstring>
+ #include <filesystem>
+ #include <map>
++#include <sstream>
+ #include <tuple>
+ #include <unistd.h>
+ #include <utility>
+@@ -228,10 +229,15 @@ void LaunchpadModel::updateRows()
+         return;
+     }
+     std::vector<LaunchpadItem> results;
+-    const auto match = [this, &results](const LaunchpadItem &item) {
+-        if (containsIgnoringCase(item.name, m_searchKey) || containsIgnoringCase(item.genericName, m_searchKey)
+-            || containsIgnoringCase(item.comment, m_searchKey) || containsIgnoringCase(item.id, m_searchKey))
+-            results.push_back(item);
++    std::vector<std::string> terms;
++    std::istringstream input(m_searchKey);
++    for (std::string token; input >> token;) terms.push_back(token);
++    const auto match = [this, &results, &terms](const LaunchpadItem &item) {
++        for (const auto& term : terms) {
++            if (!containsIgnoringCase(item.name, term) && !containsIgnoringCase(item.genericName, term)
++                && !containsIgnoringCase(item.comment, term) && !containsIgnoringCase(item.id, term)) return;
++        }
++        results.push_back(item);
+     };
+     for (const LaunchpadItem &item : m_items) {
+         if (!item.isFolder())
+@@ -239,6 +245,9 @@ void LaunchpadModel::updateRows()
+         for (const LaunchpadItem &child : item.children)
+             match(child);
+     }
++    std::stable_partition(results.begin(),results.end(),[this](const LaunchpadItem& item){
++        return containsIgnoringCase(item.name,m_searchKey);
++    });
+     m_rows.sync(results);
+ }
+ 
+diff --git a/src/shell/notification/notification_card.cpp b/src/shell/notification/notification_card.cpp
+index eadb406..6d5e0d5 100644
+--- a/src/shell/notification/notification_card.cpp
++++ b/src/shell/notification/notification_card.cpp
+@@ -22,7 +22,7 @@
+ namespace cutefish::shell {
+ 
+ static constexpr const char *kFallbackIcon = "preferences-desktop-notification";
+-static constexpr int kBodyLines = 4;
++static constexpr int kBodyLines = 5;
+ static constexpr double kProgressHeight = 6 + 4;
+ 
+ static double smallFontSize()
+diff --git a/src/shell/notification/notification_centre.cpp b/src/shell/notification/notification_centre.cpp
+index 996253b..7030417 100644
+--- a/src/shell/notification/notification_centre.cpp
++++ b/src/shell/notification/notification_centre.cpp
+@@ -37,7 +37,7 @@ static ui::Color cardInkColor()
+ static render::GlassParams floatingGlass()
+ {
+     const bool dark = ui::Theme::current().darkMode;
+-    render::GlassParams glass = dark ? popupGlass(0.17, 0.17, 0.19, 0.6) : popupGlass(1, 1, 1, 0.6);
++    render::GlassParams glass = dark ? popupGlass(0.17, 0.17, 0.19, 0.76) : popupGlass(1, 1, 1, 0.78);
+     glass.auraSpread = float(NotificationCentre::kAuraSpread);
+     if (dark) {
+         glass.auraTint[0] = 0.04f;
+diff --git a/src/wm/gestures/wm_gesture_handler.cpp b/src/wm/gestures/wm_gesture_handler.cpp
+index 714a1b5..c64ead6 100644
+--- a/src/wm/gestures/wm_gesture_handler.cpp
++++ b/src/wm/gestures/wm_gesture_handler.cpp
+@@ -77,6 +77,9 @@ void WmGestureHandler::onGestureUpdate(input::Timestamp timestamp,
+         m_scroll.ignored = true;
+         return;
+     }
++    // Delay axis locking for a short, ambiguous diagonal start.
++    if (std::max(x,y) < 2*kContinuousGestureMoveThresholdMm &&
++        std::abs(x-y) < .18*std::max(x,y)) return;
+     if (y > x) {
+         if (!m_overview || !m_overview->startSwipe(/*upward=*/m_scroll.scrollY < 0)) {
+             m_scroll.ignored = true;
