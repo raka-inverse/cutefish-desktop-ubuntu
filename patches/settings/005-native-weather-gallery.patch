@@ -1,0 +1,839 @@
+diff --git a/rc2/CMakeLists.txt b/rc2/CMakeLists.txt
+index aaf39f5..32b6ac4 100644
+--- a/rc2/CMakeLists.txt
++++ b/rc2/CMakeLists.txt
+@@ -1,8 +1,8 @@
+-find_package(Qt6 REQUIRED COMPONENTS Widgets Network Concurrent)
+-add_executable(cutefish-hub main.cpp)
+-target_link_libraries(cutefish-hub PRIVATE Qt6::Widgets Qt6::Network Qt6::Concurrent)
+-install(TARGETS cutefish-hub RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+-foreach(app search widgets weather)
+-    install(PROGRAMS cutefish-${app} DESTINATION ${CMAKE_INSTALL_BINDIR})
++find_package(PkgConfig REQUIRED)
++pkg_check_modules(RCWEATHER REQUIRED IMPORTED_TARGET libcurl)
++foreach(app weather widgets)
++    add_executable(cutefish-${app} main.cpp)
++    target_link_libraries(cutefish-${app} PRIVATE Cutefish::Toolkit PkgConfig::RCWEATHER)
++    install(TARGETS cutefish-${app} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+     install(FILES cutefish-${app}.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+ endforeach()
+diff --git a/rc2/cutefish-search b/rc2/cutefish-search
+deleted file mode 100644
+index 9d60a54..0000000
+--- a/rc2/cutefish-search
++++ /dev/null
+@@ -1,2 +0,0 @@
+-#!/bin/sh
+-exec /usr/bin/cutefish-hub search "$@"
+diff --git a/rc2/cutefish-search.desktop b/rc2/cutefish-search.desktop
+deleted file mode 100644
+index 8445330..0000000
+--- a/rc2/cutefish-search.desktop
++++ /dev/null
+@@ -1,7 +0,0 @@
+-[Desktop Entry]
+-Type=Application
+-Name=Cutefish Search
+-Icon=system-search
+-Exec=cutefish-search
+-Terminal=false
+-Categories=Utility;
+diff --git a/rc2/cutefish-weather b/rc2/cutefish-weather
+deleted file mode 100644
+index e20f7ea..0000000
+--- a/rc2/cutefish-weather
++++ /dev/null
+@@ -1,2 +0,0 @@
+-#!/bin/sh
+-exec /usr/bin/cutefish-hub weather "$@"
+diff --git a/rc2/cutefish-widgets b/rc2/cutefish-widgets
+deleted file mode 100644
+index 4b1a45e..0000000
+--- a/rc2/cutefish-widgets
++++ /dev/null
+@@ -1,2 +0,0 @@
+-#!/bin/sh
+-exec /usr/bin/cutefish-hub widgets "$@"
+diff --git a/rc2/main.cpp b/rc2/main.cpp
+index 45a5b31..857f957 100644
+--- a/rc2/main.cpp
++++ b/rc2/main.cpp
+@@ -1,357 +1,458 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+-#include <QtWidgets>
+-#include <QtNetwork>
+-#include <QtConcurrent>
+-#include <cmath>
++#include "base/file.h"
++#include "base/file_watcher.h"
++#include "base/json.h"
++#include "base/paths.h"
++#include "base/process.h"
++#include "base/thread_pool.h"
++#include "ui/application.h"
++#include "ui/drag.h"
++#include "ui/button.h"
++#include "ui/icon.h"
++#include "ui/keys.h"
++#include "ui/label.h"
++#include "ui/painter.h"
++#include "ui/path.h"
++#include "ui/text_field.h"
++#include "ui/theme.h"
++#include "ui/window.h"
++#include "ui/window_header.h"
++#include <curl/curl.h>
+ #include <algorithm>
+-#include <functional>
+-static QString root(){return QDir::homePath()+"/.config/cutefish/rc2/";}
+-static QString path(QString id){return root()+"widget-"+id;}
+-static QStringList readLines(QString id){
+-    QFile f(path(id));
+-    if(!f.open(QIODevice::ReadOnly))return {};
+-    return QString::fromUtf8(f.readAll()).split('\n');
++#include <array>
++#include <cmath>
++#include <ctime>
++#include <filesystem>
++#include <fstream>
++#include <sstream>
++#include <sys/file.h>
++#include <fcntl.h>
++#include <unistd.h>
++using namespace cutefish;
++using std::string;
++using std::to_string;
++using Lines=std::vector<string>;
++using Json=base::json::Value;
++namespace fs=std::filesystem;
++static string root(){return base::paths::home()+"/.config/cutefish/rc2/";}
++static string path(const string& id){return root()+"widget-"+id;}
++static Lines readLines(const string& id){
++    std::ifstream in(path(id));Lines lines;
++    for(string s;std::getline(in,s);)lines.push_back(s);
++    return lines;
++}
++static bool save(const string &id,const Lines &lines){
++    string data;
++    for(auto s:lines){
++        for(char &c:s)if(c=='\n'||c=='\r')c=' ';
++        data+=s+"\n";
++    }
++    return base::file::writeAtomically(path(id),data);
++}
++struct Guard{
++    int fd;
++    explicit Guard(string id):fd(::open((path(id)+".lock").c_str(),O_CREAT|O_RDWR|O_CLOEXEC,0600)){
++        if(fd>=0 && flock(fd,LOCK_EX)!=0){::close(fd);fd=-1;}
++    }
++    ~Guard(){if(fd>=0)::close(fd);}
++};
++static bool persist(const string& id,const Lines& d){
++    if(d.size()<6)return false;
++    Guard lock(id);if(lock.fd<0)return false;
++    auto old=readLines(id);
++    if(id!="home" && (old.empty()||old[0]!="Weather"))return false;
++    if(old.size()>=8 && old[4]==d[4] && old[5]==d[5])return true;
++    return save(id,{"Weather",d[1],"—","Forecast pending",d[4],d[5],"0","Offline"});
++}
++static bool commitForecast(const string& id,const Lines& original,const Lines& updated){
++    Guard lock(id);
++    return lock.fd>=0 && readLines(id)==original && save(id,updated);
++}
++static string esc(const string &s){
++    string result;const char* hex="0123456789ABCDEF";
++    for(unsigned char c:s){
++        if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9'))result+=char(c);
++        else{result+='%';result+=hex[c>>4];result+=hex[c&15];}
++    }
++    return result;
+ }
+-static bool save(QString id,QStringList lines){
+-    QSaveFile f(path(id));
+-    if(!f.open(QIODevice::WriteOnly))return false;
+-    auto bytes=lines.join('\n').toUtf8();
+-    return f.write(bytes)==bytes.size() && f.commit();
++static size_t collect(char *data,size_t n,size_t count,void *ptr){
++    auto &s=*static_cast<string*>(ptr);
++    if(s.size()+n*count>1024*1024)return 0;
++    s.append(data,n*count);return n*count;
+ }
+-static void launch(QString program,QStringList args={}){
+-    if(!QProcess::startDetached(program,args))
+-        QMessageBox::warning(nullptr,"Cutefish","Unable to open "+program);
++static Json get(const string &url){
++    auto *h=curl_easy_init();if(!h)return {};
++    string body;
++    curl_easy_setopt(h,CURLOPT_URL,url.c_str());
++    curl_easy_setopt(h,CURLOPT_WRITEFUNCTION,collect);
++    curl_easy_setopt(h,CURLOPT_WRITEDATA,&body);
++    curl_easy_setopt(h,CURLOPT_USERAGENT,"CutefishWeather/3.1");
++    curl_easy_setopt(h,CURLOPT_TIMEOUT,12L);
++    curl_easy_setopt(h,CURLOPT_NOSIGNAL,1L);
++    curl_easy_setopt(h,CURLOPT_FAILONERROR,1L);
++    auto result=curl_easy_perform(h);
++    curl_easy_cleanup(h);
++    if(result!=CURLE_OK)return {};
++    return Json::parse(body).value_or(Json{});
+ }
+-static QString condition(int c){
++static string condition(int c){
+     if(c==0)return "Clear";
+     if(c<=3)return "Cloudy";
+     if(c<50)return "Fog";
+     if(c<60)return "Drizzle";
+-    if(c<70 || (c>=80 && c<=82))return "Rain";
+-    if(c<95)return "Snow";
+-    return "Thunderstorm";
++    if(c<70 || (c>=80&&c<=82))return "Rain";
++    return c<95?"Snow":"Thunderstorm";
+ }
+-class Weather:public QDialog{
+-    QNetworkAccessManager net;
+-    QString id;
+-    QLineEdit *city=new QLineEdit;
+-    QListWidget *rows=new QListWidget;
+-    QLabel *title=new QLabel,*status=new QLabel;
+-    int serial=0;
+-    bool background;
+-    void fetch(QUrl url,std::function<void(QJsonObject)> done){
+-        int ticket=++serial;
+-        QNetworkRequest request(url);
+-        request.setTransferTimeout(12000);
+-        auto *r=net.get(request);
+-        connect(r,&QNetworkReply::finished,this,[=,this]{
+-            r->deleteLater();
+-            if(ticket!=serial)return;
+-            auto data=QJsonDocument::fromJson(r->readAll()).object();
+-            if(r->error()!=QNetworkReply::NoError || data.isEmpty() || data.value("error").toBool()){
+-                status->setText("Offline or service unavailable. Saved location unchanged.");
+-                if(background) qApp->quit();
+-                return;
+-            }
+-            done(data);
+-        });
++static Lines forecast(const Lines& d,bool force=false){
++    if(d.size()<6)return {};
++    auto cache="forecast-"+esc(d[4])+"_"+esc(d[5]);
++    Guard lock(cache);
++    auto cached=readLines(cache);
++    if(!force && cached.size()==27 && std::time(nullptr)-std::strtoll(cached[6].c_str(),nullptr,10)<1800){
++        cached[1]=d[1];return cached;
+     }
+-    void showSaved(QStringList d){
+-        title->setText(d.value(1)+"   "+d.value(2));
+-        status->setText(d.value(3)+"   •   "+d.value(7)+"   ·   Open-Meteo");
+-        rows->clear();
+-        rows->addItems(d.mid(8));
++    auto j=get("https://api.open-meteo.com/v1/forecast?latitude="+esc(d[4])+"&longitude="+esc(d[5])+
++        "&timezone=auto&hourly=temperature_2m,weather_code&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&daily=temperature_2m_min,temperature_2m_max,weather_code,sunrise,sunset&forecast_days=10");
++    const auto &c=j["current"],&a=j["daily"];
++    if(!c["temperature_2m"].isNumber()||a["time"].toArray().size()!=10)return {};
++    auto degrees=[](const Json& v){return to_string(std::lround(v.toDouble()))+"°";};
++    auto time=c["time"].toString();std::replace(time.begin(),time.end(),'T',' ');
++    Lines out={"Weather",d[1],degrees(c["temperature_2m"])+"C",condition(int(c["weather_code"].toInt())),
++               d[4],d[5],to_string(std::time(nullptr)),time+" "+j["timezone"].toString()};
++    out.push_back("Humidity "+to_string(c["relative_humidity_2m"].toInt())+"%     Wind "+to_string(std::lround(c["wind_speed_10m"].toDouble()))+" km/h");
++    auto hh=[](string s){return s.size()>11?s.substr(11):"—";};
++    out.push_back("Sunrise "+hh(a["sunrise"][size_t(0)].toString())+"     Sunset "+hh(a["sunset"][size_t(0)].toString()));
++    for(size_t i=0;i<10;++i){
++        auto day=a["time"][i].toString();
++        out.push_back((i==0?"Today":day.size()==10?day.substr(5):day)+"      "+condition(int(a["weather_code"][i].toInt()))+"      "+
++                      degrees(a["temperature_2m_min"][i])+"   /   "+degrees(a["temperature_2m_max"][i]));
+     }
+-    void forecast(QStringList d){
+-        auto original=readLines(id);
+-        status->setText("Updating…");
+-        QUrl url("https://api.open-meteo.com/v1/forecast");
+-        QUrlQuery q;
+-        q.addQueryItem("latitude",d.value(4));
+-        q.addQueryItem("longitude",d.value(5));
+-        q.addQueryItem("timezone","auto");
+-        q.addQueryItem("current","temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code");
+-        q.addQueryItem("daily","temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset");
+-        q.addQueryItem("forecast_days","10");
+-        url.setQuery(q);
+-        fetch(url,[=,this](QJsonObject o){
+-            auto c=o.value("current").toObject(),a=o.value("daily").toObject();
+-            if(!c.value("temperature_2m").isDouble()||a.value("time").toArray().size()!=10){
+-                status->setText("No forecast available");
+-                if(background)qApp->quit();
+-                return;
+-            }
+-            QStringList out={"Weather",d.value(1),QString::number(qRound(c.value("temperature_2m").toDouble()))+" °C",
+-                condition(c.value("weather_code").toInt()),d.value(4),d.value(5),
+-                QString::number(QDateTime::currentSecsSinceEpoch()),c.value("time").toString().replace("T"," ")+" "+o.value("timezone").toString()};
+-            out<<QString("Humidity %1%     Wind %2 km/h").arg(c.value("relative_humidity_2m").toInt()).arg(c.value("wind_speed_10m").toDouble());
+-            out<<"Sunrise  "+a.value("sunrise").toArray().at(0).toString().right(5)+"     Sunset  "+a.value("sunset").toArray().at(0).toString().right(5);
+-            for(int i=0;i<10;++i){
+-                auto at=[&](QString key){return a.value(key).toArray().at(i);};
+-                out<<QString("%1     %2     %3°  /  %4°").arg(QDate::fromString(at("time").toString(),Qt::ISODate).toString("ddd dd MMM"),condition(at("weather_code").toInt())).arg(qRound(at("temperature_2m_min").toDouble())).arg(qRound(at("temperature_2m_max").toDouble()));
+-            }
+-            if((id!="home" && original.value(0)!="Weather") || readLines(id)!=original || !save(id,out))status->setText("Location changed or removed. Reopen Weather.");
+-            else showSaved(out);
+-            if(background)qApp->quit();
+-        });
++    auto &hour=j["hourly"];
++    for(size_t i=0;i<hour["time"].toArray().size()&&out.size()<26;++i){
++        auto stamp=hour["time"][i].toString();
++        if(stamp.size()<16 || stamp<c["time"].toString())continue;
++        out.push_back(stamp.substr(11,5)+" "+degrees(hour["temperature_2m"][i])+" "+condition(int(hour["weather_code"][i].toInt())));
+     }
+-    void lookup(){
+-        if(city->text().trimmed().size()<2)return;
+-        QUrl u("https://geocoding-api.open-meteo.com/v1/search");
+-        u.setQuery("count=10&name="+QString::fromLatin1(QUrl::toPercentEncoding(city->text().trimmed())));
+-        status->setText("Searching…");
+-        fetch(u,[this](QJsonObject o){
+-            rows->clear();
+-            for(auto v:o.value("results").toArray()){
+-                auto p=v.toObject();
+-                QString name=p.value("name").toString();
+-                auto *item=new QListWidgetItem(name+", "+p.value("admin1").toString()+", "+p.value("country").toString(),rows);
+-                item->setData(Qt::UserRole,QStringList{"Weather",name,"","",QString::number(p.value("latitude").toDouble(),'f',5),QString::number(p.value("longitude").toDouble(),'f',5)});
+-            }
+-            status->setText(rows->count()?"Select a location and press Enter or double-click":"No city found");
+-            rows->setCurrentRow(0);rows->setFocus();
+-        });
++    out.push_back("H "+degrees(a["temperature_2m_max"][size_t(0)])+"   L "+degrees(a["temperature_2m_min"][size_t(0)]));
++    if(lock.fd>=0 && out.size()==27)save(cache,out);
++    return out;
++}
++static string favId(const Lines &d){return "city-"+esc(d[4])+"_"+esc(d[5]);}
++static bool dark(){return ui::Theme::current().darkMode;}
++static ui::Color frost(){return dark()?ui::Color{255,255,255,24}:ui::Color{255,255,255,118};}
++class Tile final:public ui::View{
++public:
++    ui::Label *name=addChild<ui::Label>(),*sub=addChild<ui::Label>();
++    ui::ThemeIcon *icon=addChild<ui::ThemeIcon>("",26);
++    std::function<void()> action;
++    std::function<string()> dragType;
++    ui::PointF pressed;
++    bool armed=false;
++    int clicks=0;
++    void pointerPress(const ui::PointerEvent& e)override{armed=e.button==ui::MouseButton::Left;pressed=e.position;clicks=e.clickCount;}
++    void pointerMove(const ui::PointerEvent& e)override{
++        if(!armed||!dragType||std::hypot(e.position.x-pressed.x,e.position.y-pressed.y)<8)return;
++        armed=false;ui::DragSource d;d.mimeTypes={dragType()};d.actions=ui::CopyAction;
++        d.data=[](const string&){return string("add");};
++        startDrag(std::move(d));
++    }
++    bool selected=false;
++    Tile(){setTracksHover(true);name->setWeight(600);sub->setFontSize(11);}
++    void set(string a,string b,string glyph,bool active=false){
++        name->setText(a);sub->setText(b);icon->setIconName(glyph);selected=active;requestPaint();
++    }
++    void layout() override{
++        double h=geometry().height,w=geometry().width;
++        icon->setGeometry({12,(h-26)/2,26,26});
++        name->setGeometry({48,h/2-20,w-55,21});sub->setGeometry({48,h/2+1,w-55,18});
+     }
++    void paint(ui::Painter &p) override{
++        p.drawRoundedRect(localRect(),{14},selected?ui::Color{32,127,240,222}:isHovered()?ui::Color{90,150,240,88}:frost(),1,ui::Color{255,255,255,40});
++        name->setColor(selected?ui::Color{255,255,255,255}:ui::Theme::current().text);
++        sub->setColor(selected?ui::Color{255,255,255,220}:ui::Theme::current().text);
++    }
++    bool acceptsPointer()const override{return true;}
++    void hoverMove(const ui::PointerEvent&) override{requestPaint();}
++    void pointerLeave() override{requestPaint();}
++    void pointerRelease(const ui::PointerEvent& e)override{
++        if(armed&&e.button==ui::MouseButton::Left&&localRect().contains(e.position)&&action){auto fn=action;fn();}
++    }
++};
++class Panel:public ui::View{
+ public:
+-    Weather(QString key,bool bg):id(key),background(bg){
+-        setWindowTitle("Cutefish Weather");resize(520,610);
+-        auto *l=new QVBoxLayout(this);
+-        city->setPlaceholderText("Search city and press Enter");
+-        title->setStyleSheet("font-size:24px;font-weight:600");
+-        title->setTextFormat(Qt::PlainText);
+-        l->addWidget(title);l->addWidget(city);l->addWidget(status);l->addWidget(rows);
+-        auto *actions=new QHBoxLayout;
+-        auto *favorites=new QComboBox;
+-        auto *star=new QPushButton("Save city");
+-        auto *remove=new QPushButton("Forget");
+-        star->setAutoDefault(false);remove->setAutoDefault(false);
+-        auto loadCities=[favorites]{
+-            favorites->clear();favorites->addItem("Saved locations");
+-            QSettings saved(root()+"cities.ini",QSettings::IniFormat);
+-            for(QString key:saved.childKeys()){
+-                auto cityData=saved.value(key).toStringList();
+-                if(cityData.size()==6)favorites->addItem(cityData.value(1),cityData);
+-            }
+-        };
+-        loadCities();actions->addWidget(favorites,1);actions->addWidget(star);actions->addWidget(remove);l->addLayout(actions);
+-        connect(favorites,&QComboBox::activated,this,[this,favorites](int i){
+-            if(i>0)forecast(favorites->itemData(i).toStringList());
+-        });
+-        connect(star,&QPushButton::clicked,this,[this,loadCities]{
+-            auto d=readLines(id);if(d.size()<8)return;
+-            QSettings saved(root()+"cities.ini",QSettings::IniFormat);
+-            saved.setValue(d.value(4)+"_"+d.value(5),d.mid(0,6));saved.sync();loadCities();
+-        });
+-        connect(remove,&QPushButton::clicked,this,[favorites,loadCities]{
+-            auto d=favorites->currentData().toStringList();if(d.size()!=6)return;
+-            QSettings saved(root()+"cities.ini",QSettings::IniFormat);
+-            saved.remove(d.value(4)+"_"+d.value(5));saved.sync();loadCities();
+-        });
+-        auto *credit=new QLabel("<a href='https://open-meteo.com/'>Weather data by Open-Meteo</a> · CC BY 4.0 · Locations by GeoNames");
+-        credit->setOpenExternalLinks(true);l->addWidget(credit);
+-        connect(city,&QLineEdit::returnPressed,this,&Weather::lookup);
+-        connect(rows,&QListWidget::itemActivated,this,[this](QListWidgetItem *i){
+-            auto d=i->data(Qt::UserRole).toStringList();
+-            if(!d.empty())forecast(d);
+-        });
+-        auto d=readLines(id);
+-        if(qApp->arguments().value(3)=="--city"){
+-            city->setText(qApp->arguments().value(4));lookup();return;
++    ui::WindowHeader *header=addChild<ui::WindowHeader>();
++    ui::Label* hint=addChild<ui::Label>();
++    Panel(const string& name){
++        header->setMaximizeEnabled(false);
++        auto* label=header->setContent<ui::Label>(name);label->setWeight(650);
++        hint->setFontSize(12);
++    }
++    int lastMode=-1;
++    void paint(ui::Painter& p) override{
++        if(window() && lastMode!=int(dark())){
++            lastMode=int(dark());
++            ui::GlassMaterial material;material.blurSigma=11;material.tintAlpha=.64;
++            material.tintRed=material.tintGreen=material.tintBlue=dark()?.12:.95;
++            window()->setBackgroundGlass(material);
+         }
+-        if(d.size()>=8 && d.first()=="Weather"){
+-            showSaved(d);
+-            if(QDateTime::currentSecsSinceEpoch()-d.value(6).toLongLong()>=1800){forecast(d);return;}
+-        }else title->setText("Choose location");
+-        if(bg)QTimer::singleShot(0,this,[]{qApp->quit();});
++        auto rect=localRect();
++        bool glass=window()&&window()->backgroundGlassAvailable();
++        auto top=dark()?ui::Color{82,134,182,76}:ui::Color{143,206,253,115};
++        if(!glass)p.fillRoundedRect(rect,18,ui::Theme::current().secondBackground);
++        p.fillRoundedRect(rect,18,ui::LinearGradient::vertical(rect,top,{108,170,240,8}));
++        p.drawRoundedRect(rect,{18},{0,0,0,0},1,ui::Color{255,255,255,77});
++    }
++    void layout() override{
++        header->setGeometry({0,0,geometry().width,40});
++        hint->setGeometry({22,geometry().height-36,geometry().width-44,25});
+     }
+ };
++#include "ui/menu.h"
+ 
+-class Gallery: public QDialog{
+-    QListWidget *installed=new QListWidget;
+-    QString undoId;
+-    QStringList old;
+-    void refresh(){
+-        installed->clear();
+-        for(int i=0;i<12;++i){
+-            QString id=QString::number(i);
+-            auto d=readLines(id);
+-            if(d.isEmpty())continue;
+-            auto *item=new QListWidgetItem(d.first()+"   "+d.value(1),installed);
+-            item->setData(Qt::UserRole,id);
+-        }
++#include <cstdlib>
++static Lines loadCities(){
++    Lines ids;std::error_code ec;
++    for(fs::directory_iterator it(root(),ec),end;!ec&&it!=end;it.increment(ec)){
++        auto s=it->path().filename().string();
++        if(s.starts_with("widget-city-") && readLines(s.substr(7)).size()>=6)ids.push_back(s.substr(7));
+     }
+-    QString selected(){
+-        auto *item=installed->currentItem();
+-        return item?item->data(Qt::UserRole).toString():QString();
++    std::sort(ids.begin(),ids.end());return ids;
++}
++static void importCities(){
++    std::ifstream old(root()+"cities.ini");
++    if(!old||fs::exists(root()+"imported-v1"))return;
++    string line;bool ok=true;
++    while(std::getline(old,line)){
++        auto pos=line.find("=Weather, ");if(pos==string::npos)continue;
++        Lines d;std::istringstream parts(line.substr(pos+1));string field;
++        while(std::getline(parts,field,',')){if(field.starts_with(' '))field.erase(0,1);d.push_back(field);}
++        if(d.size()!=6||d[4].empty()||d[5].empty())continue;
++        if(!fs::exists(path(favId(d))))ok=save(favId(d),d)&&ok;
+     }
+-public:
+-    Gallery(){
+-        setWindowTitle("Edit Widgets");resize(520,460);
+-        auto *l=new QVBoxLayout(this);
+-        l->addWidget(new QLabel("Add to desktop"));
+-        auto *grid=new QGridLayout;
+-        l->addLayout(grid);
+-        int n=0;
+-        for(QString type:QStringList{"Clock","Calendar","Weather","Battery","Memory","Storage"}){
+-            auto *b=new QPushButton("+  "+type);
+-            b->setAutoDefault(false);
+-            grid->addWidget(b,n/3,n%3);++n;
+-            connect(b,&QPushButton::clicked,this,[this,type]{
+-                for(int i=0;i<12;++i){
+-                    QString id=QString::number(i);
+-                    if(QFile::exists(path(id)))continue;
+-                    if(!save(id,{type})){QMessageBox::warning(this,"Widgets","Cannot save layout");return;}
+-                    refresh();
+-                    if(type=="Weather")launch("cutefish-weather",{id});
+-                    return;
+-                }
+-                QMessageBox::information(this,"Widgets","All 12 positions are in use.");
+-            });
++    if(ok)base::file::writeAtomically(root()+"imported-v1","1");
++}
++static bool stale(const Lines& d){
++    return d.size()>=8 && std::time(nullptr)-std::strtoll(d[6].c_str(),nullptr,10)>=1800;
++}
++class Weather final:public Panel {
++    string id;
++    ui::Label *hours=addChild<ui::Label>();
++    ui::TextField *query=addChild<ui::TextField>();
++    ui::Button *find=addChild<ui::Button>("Search"),*apply=addChild<ui::Button>("Save city"),
++        *favorites=addChild<ui::Button>("Saved cities"),*star=addChild<ui::Button>("☆ Favorite"),
++        *credit=addChild<ui::Button>("Open-Meteo · GeoNames");
++    ui::Label *place=addChild<ui::Label>(),*temp=addChild<ui::Label>(),*info=addChild<ui::Label>();
++    std::array<Tile*,10> cards{};
++    std::vector<Lines> matches;
++    int selected=-1;
++    std::unique_ptr<ui::Menu> menu;
++    base::Job work;
++    void saved(){
++        auto d=readLines(id);selected=-1;matches.clear();
++        place->setText(d.size()>=8?d[1]:"Choose a location");
++        temp->setText(d.size()>=8?d[2]:"—");
++        info->setText(d.size()>=8?d[3]+"   ·   "+d[7]:"Search by city, then save your selection.");
++        string strip;
++        if(d.size()>=27)for(int i=20;i<26;++i)strip+=d[i].substr(0,d[i].find(' ',6))+"    ";
++        hours->setText(strip);
++        if(d.size()>=27)info->setText(d[3]+"   ·   "+d[26]+"   ·   "+d[7]);
++        star->setEnabled(d.size()>=8);
++        star->setText(d.size()>=8&&fs::exists(path(favId(d)))?"★ Remove":"☆ Favorite");
++        apply->setText("Refresh");apply->setEnabled(d.size()>=8);
++        for(int i=0;i<10;++i){
++            bool exists=d.size()>size_t(10+i);
++            cards[i]->setVisible(exists);
++            if(exists){
++                auto text=d[10+i];auto pos=text.find("      ");
++                auto name=text.substr(0,pos),desc=pos==string::npos?string():text.substr(pos+6);
++                string icon=desc.starts_with("Clear")?"weather-clear":desc.starts_with("Rain")?"weather-showers":desc.starts_with("Snow")?"weather-snow":"weather-overcast";
++                cards[i]->set(name,desc,icon);
++            }
+         }
+-        l->addWidget(new QLabel("On desktop   ·   Drag a widget on the desktop to move it"));
+-        l->addWidget(installed);
+-        auto *actions=new QHBoxLayout;
+-        l->addLayout(actions);
+-        auto button=[&](QString label,auto action){
+-            auto *b=new QPushButton(label);actions->addWidget(b);
+-            connect(b,&QPushButton::clicked,this,action);
+-        };
+-        button("Edit Weather…",[this]{auto id=selected();if(!id.isEmpty() && readLines(id).value(0)=="Weather")launch("cutefish-weather",{id});});
+-        button("Remove",[this]{
+-            auto id=selected();if(id.isEmpty())return;
+-            old=readLines(id);undoId=id;QFile::remove(path(id));refresh();
+-        });
+-        button("Undo",[this]{
+-            if(!old.empty() && !QFile::exists(path(undoId)) && save(undoId,old)){old.clear();refresh();}
+-        });
+-        button("Done",[this]{accept();});
+-        refresh();
+-        connect(installed,&QListWidget::itemActivated,this,[this](QListWidgetItem*){
+-            auto id=selected();if(readLines(id).value(0)=="Weather")launch("cutefish-weather",{id});
++        hint->setText(d.size()>9?d[8]+"   ·   "+d[9]:"");
++    }
++    void refresh(bool force=false){
++        auto d=readLines(id);if(d.size()<8)return;
++        hint->setText("City saved   ·   Updating forecast…");
++        work=base::ThreadPool::global().run([d,force]{return forecast(d,force);},[this,d](Lines out){
++            if(out.empty()){hint->setText("City saved. Forecast unavailable. Try Refresh.");return;}
++            bool ok=commitForecast(id,d,out);saved();
++            if(!ok)hint->setText("Location changed or write failed. Please check the saved city.");
+         });
+     }
+-};
+-
+-struct Entry{QString name,group,program;QStringList args;};
+-using Entries=QList<Entry>;
+-static Entries scan(){
+-    Entries out;
+-    QSet<QString> seen;
+-    for(auto dir:QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation)){
+-        QDirIterator it(dir,{"*.desktop"},QDir::Files|QDir::NoSymLinks,QDirIterator::Subdirectories);
+-        while(it.hasNext()){
+-            auto file=it.next();auto key=it.fileName();
+-            if(seen.contains(key))continue;
+-            seen.insert(key);
+-            QSettings s(file,QSettings::IniFormat);
+-            s.beginGroup("Desktop Entry");
+-            QString name=s.value("Name").toString();
+-            if(name.isEmpty() || s.value("Type")!="Application" || s.value("Hidden").toBool() || s.value("NoDisplay").toBool())continue;
+-            out.append(Entry{name,"Apps","gio",{"launch",file}});
+-        }
++    void use(Lines d){
++        work.cancel();
++        if(!persist(id,d)){hint->setText("Could not save. Check the widget and write permissions.");return;}
++        std::remove((path(id)+".follow").c_str());
++        query->setText("");saved();refresh();
+     }
+-    std::sort(out.begin(),out.end(),[](const Entry&a,const Entry&b){return a.name<b.name;});
+-    for(auto loc:{QStandardPaths::DesktopLocation,QStandardPaths::DocumentsLocation,QStandardPaths::DownloadLocation,QStandardPaths::PicturesLocation}){
+-        auto dir=QStandardPaths::writableLocation(loc);
+-        if(dir.isEmpty() || dir==QDir::homePath())continue;
+-        QDirIterator it(dir,QDir::Files|QDir::Dirs|QDir::NoDotAndDotDot|QDir::NoSymLinks,QDirIterator::Subdirectories);
+-        for(int i=0;i<1500 && it.hasNext();++i){
+-            auto file=it.next();
+-            out.append(Entry{it.fileName(),"Files","",{file}});
++    void mark(int i){
++        if(i<0||i>=int(matches.size()))return;
++        selected=i;
++        for(int k=0;k<int(matches.size());++k){
++            auto &d=matches[k];cards[k]->set(d[1],d[2],"mark-location",i==k);
+         }
++        apply->setText(id=="home"?"Save city":"Done");apply->setEnabled(true);
++        hint->setText("Selected   ·   "+matches[i][1]+", "+matches[i][2]);
+     }
+-    return out;
+-}
+-class Search:public QDialog{
+-    QLineEdit *query=new QLineEdit;
+-    QListWidget *results=new QListWidget;
+-    Entries index,visibleRows;
+-    QFutureWatcher<Entries> watcher;
+-    void updateRows(){
+-        auto q=query->text().trimmed();
+-        results->clear();visibleRows.clear();
+-        auto add=[this](Entry e){
+-            results->addItem(e.name+"     ·     "+e.group+(e.group=="Files"?"    "+QFileInfo(e.args.first()).absolutePath():QString()));
+-            visibleRows<<e;
+-        };
+-        static QRegularExpression cityQuery("^(?:weather|cuaca) +(.+)$",QRegularExpression::CaseInsensitiveOption);
+-        auto place=cityQuery.match(q);
+-        if(place.hasMatch())add({"Find "+place.captured(1),"Weather","cutefish-weather",{"home","--city",place.captured(1)}});
+-        static QRegularExpression arithmetic(R"(^(-?\d+(?:\.\d+)?)\s*([+*/-])\s*(-?\d+(?:\.\d+)?)$)");
+-        auto match=arithmetic.match(q);
+-        if(match.hasMatch()){
+-            double a=match.captured(1).toDouble(),b=match.captured(3).toDouble();
+-            auto op=match.captured(2);
+-            if(op!="/" || b!=0)add({QString::number(op=="+"?a+b:op=="-"?a-b:op=="*"?a*b:a/b,'g',12),"Copy result","copy",{}});
++    void lookup(){
++        string q=query->text();if(q.size()<2){hint->setText("Enter at least two letters.");return;}
++        selected=-1;matches.clear();apply->setEnabled(false);
++        for(auto *c:cards)c->setVisible(false);
++        star->setEnabled(false);hint->setText("Searching for cities…");
++        work=base::ThreadPool::global().run([q]{return get("https://geocoding-api.open-meteo.com/v1/search?count=10&name="+esc(q));},[this](Json j){
++            for(const auto &v:j["results"].toArray()){
++                if(matches.size()==10)break;
++                if(!v["latitude"].isNumber()||!v["longitude"].isNumber())continue;
++                string region=v["admin1"].toString();
++                if(!region.empty())region+=", ";
++                matches.push_back({"Weather",v["name"].toString(),region+v["country"].toString(),"",to_string(v["latitude"].toDouble()),to_string(v["longitude"].toDouble())});
++                cards[matches.size()-1]->setVisible(true);
++            }
++            if(matches.empty()){saved();hint->setText("No locations returned. Check spelling or connection.");return;}
++            mark(0);
++        });
++    }
++public:
++    Weather(string key,string initial):Panel(key=="home"?"Weather":"Edit Weather"),id(key){
++        query->setPlaceholder("Find a city");query->setMaximumLength(100);
++        place->setFontSize(20);place->setWeight(600);temp->setFontSize(36);info->setFontSize(12);
++        for(int i=0;i<10;++i){
++            cards[i]=addChild<Tile>();
++            cards[i]->action=[this,i]{if(i>=int(matches.size()))return; mark(i);if(cards[i]->clicks>=2)use(matches[i]);};
+         }
+-        for(bool prefix:{true,false})for(const auto&e:index){
+-            if(visibleRows.size()>=32)break;
+-            if(e.group=="Files" && q.size()<2)continue;
+-            if(e.name.startsWith(q,Qt::CaseInsensitive)==prefix && e.name.contains(q,Qt::CaseInsensitive))add(e);
++        query->onAccepted=[this]{if(selected>=0)use(matches[selected]);else lookup();};
++        query->onTextEdited=[this]{work.cancel();saved();};
++        find->onClicked=[this]{lookup();};
++        apply->onClicked=[this]{if(selected>=0)use(matches[selected]);else refresh(true);};
++        star->onClicked=[this]{
++            auto d=readLines(id);if(d.size()<8)return;
++            auto key=favId(d);d.resize(6);
++            bool ok=fs::exists(path(key))?std::remove(path(key).c_str())==0:save(key,d);
++            saved();hint->setText(ok?"Favorites updated":"Could not update favorites");
++        };
++        favorites->onClicked=[this]{
++            menu=std::make_unique<ui::Menu>();
++            auto ids=loadCities();
++            if(ids.empty()){hint->setText("Use ☆ Favorite to save the current city.");return;}
++            for(auto &s:ids){auto d=readLines(s);if(d.size()>=6)menu->addItem(d[1],[this,d]{use(d);});}
++            menu->popupFor(favorites);
++        };
++        credit->onClicked=[]{base::Process::startDetached("xdg-open",{"https://open-meteo.com/"});};
++        saved();
++        if(!initial.empty()){query->setText(initial);lookup();}
++        else if(stale(readLines(id)))refresh();
++    }
++    void layout()override{
++        Panel::layout();double w=geometry().width;
++        query->setGeometry({20,46,w-140,34});find->setGeometry({w-112,46,92,34});
++        place->setGeometry({24,91,w-175,30});temp->setGeometry({w-139,87,123,55});info->setGeometry({24,124,w-150,23});
++        double cw=(w-50)/2;
++        for(int i=0;i<10;++i)cards[i]->setGeometry({20+(i%2)*(cw+10),158.+(i/2)*62,cw,55});
++        favorites->setGeometry({20,476,139,34});star->setGeometry({167,476,125,34});apply->setGeometry({w-150,476,130,34});
++        credit->setGeometry({20,519,207,28});
++        hours->setFontSize(11);hours->setGeometry({237,519,w-250,28});
++    }
++};
++static const std::array<string,6> names={"Clock","Calendar","Weather","Battery","Memory","Storage"};
++static const std::array<string,6> glyphs={"preferences-system-time","x-office-calendar","weather-clear","battery","utilities-system-monitor","drive-harddisk"};
++class Gallery final:public Panel{
++    std::array<Tile*,6> choices{};
++    std::array<Tile*,12> installed{};
++    ui::TextField *filter=addChild<ui::TextField>();
++    ui::Button *undo=addChild<ui::Button>("Undo"),*size=addChild<ui::Button>("Small");
++    ui::Label *caption=addChild<ui::Label>("On desktop   ·   Select a widget to edit or remove it");
++    std::unique_ptr<ui::Menu> menu;
++    string last;Lines removed;
++    int span=1;
++    base::FileWatch watch;
++    void reload(){
++        for(int i=0;i<12;++i){
++            auto d=readLines(to_string(i));auto *card=installed[i];card->setVisible(!d.empty());
++            if(d.empty())continue;
++            auto n=std::find(names.begin(),names.end(),d[0])-names.begin();
++            card->set(d[0],d.size()>1?d[1]:"Desktop "+to_string(i+1),n<6?glyphs[n]:"application-x-desktop");
+         }
+-        if(results->count())results->setCurrentRow(0);
++        undo->setEnabled(!removed.empty()&&!fs::exists(path(last)));
+     }
+-    void openResult(){
+-        int row=results->currentRow();
+-        if(row<0 || row>=visibleRows.size())return;
+-        auto e=visibleRows.at(row);
+-        if(e.program=="copy"){QApplication::clipboard()->setText(e.name);query->setText(e.name);return;}
+-        if(e.program.isEmpty())QDesktopServices::openUrl(QUrl::fromLocalFile(e.args.first()));
+-        else launch(e.program,e.args);
+-        accept();
++    void edit(int i){
++        auto key=to_string(i);auto d=readLines(key);if(d.empty())return;
++        menu=std::make_unique<ui::Menu>();
++        if(d[0]=="Weather")menu->addItem("Edit Weather…",[key]{base::Process::startDetached("cutefish-weather",{key});});
++        for(int j=1;j<=3;++j)menu->addItem(j==1?"Small":j==2?"Medium":"Large",[key,j]{base::file::writeAtomically(path(key)+".size",to_string(j));});
++        menu->addItem("Remove Widget",[this,key,d]{
++            if(std::remove(path(key).c_str())==0){last=key;removed=d;reload();}
++        });menu->popupFor(installed[i]);
+     }
+ public:
+-    Search(){
+-        setWindowTitle("Cutefish Search");
+-        setWindowFlags(Qt::Dialog|Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint);
+-        resize(620,410);
+-        auto *l=new QVBoxLayout(this);
+-        query->setPlaceholderText("Search apps, files and settings");
+-        query->setStyleSheet("font-size:21px;padding:12px");
+-        l->addWidget(query);l->addWidget(results);
+-        index={{"Edit Widgets","Desktop","cutefish-widgets",{}},{"Weather  "+readLines("home").mid(1,2).join(" "),"Forecast","cutefish-weather",{}},
+-               {"About","Settings","cutefish-settings",{"-m","about"}},{"Display","Settings","cutefish-settings",{"-m","display"}},
+-               {"Keyboard","Settings","cutefish-settings",{"-m","keyboard"}},{"Menu Bar","Settings","cutefish-settings",{"-m","menubar"}}};
+-        connect(query,&QLineEdit::textChanged,this,&Search::updateRows);
+-        connect(query,&QLineEdit::returnPressed,this,&Search::openResult);
+-        connect(results,&QListWidget::itemActivated,this,[this](QListWidgetItem*){openResult();});
+-        for(int step:{-1,1}){
+-            auto *key=new QShortcut(QKeySequence(step<0?Qt::Key_Up:Qt::Key_Down),query);
+-            key->setContext(Qt::WidgetShortcut);
+-            connect(key,&QShortcut::activated,this,[this,step]{results->setCurrentRow(qBound(0,results->currentRow()+step,qMax(0,results->count()-1)));});
++    Gallery():Panel("Edit Widgets"){
++        filter->setPlaceholder("Search widgets");
++        filter->onTextChanged=[this]{
++            string q=filter->text();
++            for(auto &c:q)c=char(std::tolower(static_cast<unsigned char>(c)));
++            for(int i=0;i<6;++i){auto n=names[i];n[0]=char(std::tolower(n[0]));choices[i]->setVisible(n.find(q)!=string::npos);}
++        };
++        size->onClicked=[this]{span=span%3+1;size->setText(span==1?"Small":span==2?"Medium":"Large");};
++        Lines sample={"10:09   ·   Analog","Mon   01","24°C   ·   Clear","82%   ·   Charging","42%   ·   RAM","120 GiB free"};
++        for(int i=0;i<6;++i){
++            auto *c=choices[i]=addChild<Tile>();
++            c->set("+   "+names[i],sample[i],glyphs[i]);
++            c->dragType=[this,i]{return "application/x-cutefish-widget-"+to_string(i)+"-"+to_string(span);};
++            c->action=[this,i]{
++                for(int k=0;k<12;++k){
++                    auto key=to_string(k);if(fs::exists(path(key)))continue;
++                    std::remove((path(key)+".xy").c_str());
++                    std::remove((path(key)+".digital").c_str());
++                    std::remove((path(key)+".follow").c_str());
++                    base::file::writeAtomically(path(key)+".size",to_string(span));
++                    if(!save(key,{names[i]})){hint->setText("Unable to write widget.");return;}
++                    if(last==key)removed.clear();
++                    if(i==2)base::Process::startDetached("cutefish-weather",{key});
++                    hint->setText(names[i]+" added to desktop");reload();return;
++                }
++                hint->setText("All 12 widget slots are in use.");
++            };
+         }
+-        connect(&watcher,&QFutureWatcher<Entries>::finished,this,[this]{index+=watcher.result();updateRows();});
+-        watcher.setFuture(QtConcurrent::run(scan));updateRows();
++        for(int i=0;i<12;++i){installed[i]=addChild<Tile>();installed[i]->action=[this,i]{edit(i);};}
++        undo->onClicked=[this]{if(!removed.empty()&&!fs::exists(path(last))&&save(last,removed))removed.clear();reload();};
++        watch=base::FileWatch::directory(root(),[this](const string&){reload();});
++        hint->setText("Examples above   ·   Click + or drag to the desktop");reload();
+     }
+-};
+-int main(int argc,char**argv){
+-    QApplication a(argc,argv);
+-    auto args=a.arguments();auto mode=args.value(1);
+-    QDir().mkpath(root());
+-    QFile::setPermissions(root(),QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
+-    a.setStyle("Fusion");
+-    a.setStyleSheet("QDialog{background:#20232b;color:white} QLabel{color:#e7ecf7} QLineEdit,QListWidget,QPushButton{background:#303540;color:#f5f7ff;border:1px solid #474e59;border-radius:10px;padding:9px} QListWidget::item{padding:7px} QListWidget::item:selected,QPushButton:hover{background:#246fe2;border-radius:7px;color:white}");
+-    if(mode=="weather"){
+-        QString id=args.value(2,"home");
+-        if(!QRegularExpression("^(home|[0-9]|1[01])$").match(id).hasMatch())return 2;
+-        bool bg=args.contains("--refresh");
+-        Weather w(id,bg);if(!bg)w.show();
+-        QTimer::singleShot(30000,&a,[bg]{if(bg)qApp->quit();});
+-        return a.exec();
++    void layout()override{
++        Panel::layout();double w=geometry().width,cw=(w-60)/3;
++        filter->setGeometry({20,46,w-164,33});size->setGeometry({w-136,46,116,33});
++        for(int i=0;i<6;++i)choices[i]->setGeometry({20+(i%3)*(cw+10),92.+(i/3)*86,cw,78});
++        caption->setGeometry({21,274,w-125,30});undo->setGeometry({w-102,274,82,30});
++        for(int i=0;i<12;++i)installed[i]->setGeometry({20+(i%3)*(cw+10),315.+(i/3)*56,cw,50});
+     }
+-    if(mode=="widgets"){Gallery w;w.show();return a.exec();}
+-    if(mode!="search")return 2;
+-    QString endpoint=QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)+"/cutefish-search-rc2";
+-    QLocalSocket client;client.connectToServer(endpoint);
+-    if(client.waitForConnected(150))return 0;
+-    QLocalServer server;
+-    server.setSocketOptions(QLocalServer::UserAccessOption);
+-    if(!server.listen(endpoint)){
+-        if(server.serverError()!=QAbstractSocket::AddressInUseError)return 3;
+-        QLocalServer::removeServer(endpoint);
+-        if(!server.listen(endpoint))return 3;
++};
++int main(int argc,char **argv){
++    bool weather=fs::path(argv[0]).filename()=="cutefish-weather";
++    string id=argc>1?argv[1]:"home";
++    if(id!="home"&&(id.size()>2||id.empty()||id.find_first_not_of("0123456789")!=string::npos||std::atoi(id.c_str())>11))return 2;
++    std::error_code ec;fs::create_directories(root(),ec);if(ec)return 3;
++    fs::permissions(root(),fs::perms::owner_all,ec);if(ec)return 3;
++    if(curl_global_init(CURL_GLOBAL_DEFAULT)!=0)return 4;
++    if(weather&&argc>2&&string(argv[2])=="--refresh"){
++        auto d=readLines(id);if(!stale(d))return 0;
++        auto out=forecast(d);return !out.empty()&&commitForecast(id,d,out)?0:1;
+     }
+-    Search w;
+-    QObject::connect(&server,&QLocalServer::newConnection,&w,&QDialog::reject);
+-    w.show();return a.exec();
++    string initial=argc>3&&string(argv[2])=="--city"?argv[3]:"";
++    ui::Application app(argc,argv);
++    app.setApplicationId(weather?"cutefish-weather":"cutefish-widgets");
++    ui::Window window;
++    window.setTitle(weather?"Weather":"Edit Widgets");
++    ui::SizeF size{weather?624.:668.,590};
++    window.resize(size);window.setUserResizable(false);
++    window.setBackgroundColor(ui::Color{0,0,0,0});
++    window.setBackgroundBlur({0,0,size.width,size.height},18);
++    ui::GlassMaterial material;material.blurSigma=11;material.tintAlpha=.64;
++    material.tintRed=material.tintGreen=material.tintBlue=dark()?.12:.95;
++    window.setBackgroundGlass(material);
++    if(weather){importCities();window.setContentView(std::make_unique<Weather>(id,initial));}
++    else window.setContentView(std::make_unique<Gallery>());
++    window.onCloseRequested=[&]{app.quit();};
++    window.addShortcut(ui::NoModifier,ui::key::Escape,[&]{app.quit();});
++    window.show();return app.run();
+ }

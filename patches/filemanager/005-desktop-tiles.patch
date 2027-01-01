@@ -1,0 +1,323 @@
+diff --git a/src/desktop/desktopwindow.cpp b/src/desktop/desktopwindow.cpp
+index 376dfb7..093d8e2 100644
+--- a/src/desktop/desktopwindow.cpp
++++ b/src/desktop/desktopwindow.cpp
+@@ -61,14 +61,71 @@ public:
+     std::array<DesktopTile*,12> tiles{};
+     base::Timer poll;
+     base::FileWatch changes;
++    std::string mask;
++    void glass(){
++        if(!window())return;
++        ui::Path shape;std::ostringstream signature;
++        double x=1e6,y=1e6,right=0,bottom=0;
++        for(auto *tile:tiles)if(tile&&tile->isVisible()){
++            auto r=tile->geometry();shape.addRoundedRect(r,24,24);
++            x=std::min(x,r.x);y=std::min(y,r.y);right=std::max(right,r.right());bottom=std::max(bottom,r.bottom());
++            signature<<r.x<<","<<r.y<<","<<r.width<<","<<r.height<<";";
++        }
++        if(mask==signature.str())return;
++        mask=signature.str();
++        window()->setBackgroundBlur(mask.empty()?ui::RectF{}:ui::RectF{x,y,right-x,bottom-y},0);
++        window()->setBackgroundBlurShape(shape);
++        ui::GlassMaterial mat;mat.blurSigma=9;mat.tintRed=.10;mat.tintGreen=.15;mat.tintBlue=.23;mat.tintAlpha=.32;mat.displacement=12;
++        if(mask.empty())window()->setBackgroundGlass(std::nullopt);
++        else window()->setBackgroundGlass(mat);
++    }
++    static std::pair<int,int> choice(const ui::DropOffer& offer){
++        for(int i=0;i<6;++i)for(int j=1;j<=3;++j)
++            if(offer.hasMimeType("application/x-cutefish-widget-"+std::to_string(i)+"-"+std::to_string(j)))return {i,j};
++        return {-1,0};
++    }
++    bool canDrop(const ui::DropOffer& o)const override{return choice(o).first>=0;}
++    uint32_t dragUpdate(const ui::DragEvent&)override{return ui::CopyAction;}
++    uint32_t drop(const ui::DragEvent& e)override{
++        if(!e.offer)return ui::NoAction;
++        auto [kind,size]=choice(*e.offer);if(kind<0)return ui::NoAction;
++        const char *names[]={"Clock","Calendar","Weather","Battery","Memory","Storage"};
++        for(int i=0;i<12;++i){
++            auto id=std::to_string(i),f=homePath()+"/.config/cutefish/rc2/widget-"+id;
++            if(std::ifstream(f))continue;
++            std::remove((f+".digital").c_str());std::remove((f+".follow").c_str());
++            base::file::writeAtomically(f+".size",std::to_string(size));
++            base::file::writeAtomically(f+".xy",std::to_string(e.position.x-80)+" "+std::to_string(e.position.y-70));
++            if(!base::file::writeAtomically(f,names[kind]))return ui::NoAction;
++            if(kind==2)base::Process::startDetached("cutefish-weather",{id});
++            return ui::CopyAction;
++        }
++        return ui::NoAction;
++    }
+     void updateTiles(){
+         bool any=false;
+         for(auto* tile:tiles){tile->sync();any|=tile->isVisible();}
++        glass();
+         if(!any && changes.isActive())poll.stop();
+         else if(!poll.isActive())poll.start();
+     }
+     void startTiles(){
+         for(int i=0;i<12;++i)tiles[i]=addChild<DesktopTile>(i);
++        for(auto *tile:tiles){
++            tile->changed=[this]{glass();};
++            tile->blocked=[this,tile](ui::RectF a){
++                auto overlaps=[a](ui::RectF b){return a.x<b.right()+6&&a.right()+6>b.x&&a.y<b.bottom()+6&&a.bottom()+6>b.y;};
++                for(auto *other:tiles)if(other!=tile&&other->isVisible()&&overlaps(other->geometry()))return true;
++                auto *grid=m_desktop->m_view;
++                if(grid && grid->columns()>0 && grid->rows()>0){
++                    for(int i=0;i<m_desktop->model().count();++i){
++                        int cell=grid->positioner().cellOfRow(i);
++                        if(cell>=0&&overlaps(grid->cellRect(cell)))return true;
++                    }
++                }
++                return false;
++            };
++        }
+         poll.setInterval(std::chrono::milliseconds(2500));
+         poll.onTimeout=[this]{updateTiles();};
+         std::error_code ec;
+@@ -85,6 +142,7 @@ protected:
+         if (m_desktop->m_view)
+             m_desktop->m_view->setGeometry(localRect());
+         for(auto* tile:tiles)if(tile && tile->isVisible())tile->restore();
++        glass();
+     }
+ 
+ private:
+diff --git a/src/desktop/rcwidgets.h b/src/desktop/rcwidgets.h
+index 51a5791..e521ca7 100644
+--- a/src/desktop/rcwidgets.h
++++ b/src/desktop/rcwidgets.h
+@@ -1,6 +1,11 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ #pragma once
+ #include "base/process.h"
++#include "base/file.h"
++#include "ui/drag.h"
++#include "ui/path.h"
++#include "ui/theme.h"
++#include <sstream>
+ #include "ui/painter.h"
+ #include "ui/label.h"
+ #include <ctime>
+@@ -18,12 +23,35 @@ class DesktopTile final: public ui::View {
+     ui::Label *title,*value,*detail;
+     std::unique_ptr<ui::Menu> menu;
+     std::time_t retry=0;
++    int span=1;
++    bool analog=false,monoStyle=false;
++    std::array<ui::Label*,50> labels{};
++    ui::Label* part(int i,const std::string& t,double x,double y,double w,double h,double size){
++        if(!labels[i]){
++            labels[i]=addChild<ui::Label>();
++            labels[i]->setTextAlignment(ui::Label::TextAlignment::Center);
++            labels[i]->setColor(ui::Color{255,255,255,255});
++        }
++        auto *l=labels[i];l->setText(t);l->setFontSize(size);l->setGeometry({x,y,w,h});l->setVisible(true);return l;
++    }
++    ui::RectF highlight{};
++    int gauge=-1;
+     void place(double x,double y){
+         auto r=parent()->localRect();
+-        setGeometry({std::clamp(x,0.,std::max(0.,r.width-200)),std::clamp(y,0.,std::max(0.,r.height-150)),196,144});
++        double w=span>1?372:178,h=span==3?372:178;
++        ui::RectF next{std::clamp(x,12.,std::max(12.,r.width-w-12)),std::clamp(y,44.,std::max(44.,r.height-h-76)),w,h};
++        if(!held && blocked && blocked(next)){
++            bool ok=false;
++            for(double j=52;j+h<=r.height-72&&!ok;j+=194)
++                for(double i=24;i+w<=r.width-12;i+=194){
++                    ui::RectF trial{i,j,w,h};
++                    if(!blocked(trial)){next=trial;ok=true;break;}
++                }
++        }
++        setGeometry(next);
+     }
+     void open(){
+-        if(type=="Weather")base::Process::startDetached("cutefish-weather",{id});
++        if(type=="Weather")base::Process::startDetached("cutefish-weather",{std::ifstream(file+".follow")?"home":id});
+         else if(type=="Calendar")base::Process::startDetached("cutefish-calendar");
+         else if(type=="Clock")base::Process::startDetached("cutefish-clock");
+         else if(type=="Battery")base::Process::startDetached("cutefish-settings",{"-m","battery"});
+@@ -31,6 +59,8 @@ class DesktopTile final: public ui::View {
+         else base::Process::startDetached("cutefish-system-monitor");
+     }
+ public:
++    std::function<bool(ui::RectF)> blocked;
++    std::function<void()> changed;
+     explicit DesktopTile(int n):number(n),id(std::to_string(n)),file(homePath()+"/.config/cutefish/rc2/widget-"+id){
+         title=addChild<ui::Label>();value=addChild<ui::Label>();detail=addChild<ui::Label>();
+         for(auto *l:{title,value,detail})l->setColor(ui::Color{248,250,255,255});
+@@ -40,8 +70,9 @@ public:
+     void restore(){
+         if(held)return;
+         auto r=parent()->localRect();
+-        int cols=std::max(1,int((r.width-30)/210));
+-        double x=24+210*(number%cols),y=54+158*(number/cols);
++        int cols=std::max(1,int((r.width-30)/194));
++        double x=24+194*(number%cols),y=52+194*(number/cols);
++        if(number==2 && span>1){x=24;y=246;}
+         double a,b;
+         if(std::ifstream(file+".xy")>>a>>b && std::isfinite(a) && std::isfinite(b)){x=a;y=b;}
+         place(x,y);
+@@ -50,7 +81,11 @@ public:
+         std::ifstream f(file);
+         std::string t,a,b,c;
+         if(!std::getline(f,t)||t.empty()){setVisible(false);type.clear();return;}
+-        if(t!=type){type=t;restore();setVisible(true);}
++        int next=1;std::ifstream(file+".size")>>next;next=std::clamp(next,1,3);
++        if(t!=type||span!=next){type=t;span=next;restore();setVisible(true);}
++        bool follow=t=="Weather" && bool(std::ifstream(file+".follow"));
++        if(follow){f.close();f.open(homePath()+"/.config/cutefish/rc2/widget-home");std::string discard;std::getline(f,discard);}
++        std::array<std::string,6> hours{};std::string range;gauge=-1;
+         auto now=std::time(nullptr);
+         a=t;
+         if(t=="Weather"){
+@@ -59,9 +94,16 @@ public:
+             std::getline(f,c);
+             std::string skip;std::getline(f,skip);std::getline(f,skip);
+             long long stamp=0;
+-            if(f>>stamp && stamp>0 && stamp<now-1800){
++            bool has=bool(f>>stamp);
++            if(has){
++                std::getline(f,skip);
++                for(int i=7;i<20;++i)std::getline(f,skip);
++                for(auto &hour:hours)std::getline(f,hour);
++                std::getline(f,range);
++            }
++            if(has && stamp<now-1800){
+                 c+=" · saved";
+-                if(now>=retry){retry=now+1800;base::Process::startDetached("cutefish-weather",{id,"--refresh"});}
++                if(now>=retry){retry=now+1800;base::Process::startDetached("cutefish-weather",{follow?"home":id,"--refresh"});}
+             }
+         }else if(t=="Clock"||t=="Calendar"){
+             auto tm=*std::localtime(&now);
+@@ -73,33 +115,107 @@ public:
+             for(auto bat:{"BAT0","BAT1","BAT2"}){
+                 std::string dir=std::string("/sys/class/power_supply/")+bat;
+                 int v;
+-                if(std::ifstream(dir+"/capacity")>>v){b=std::to_string(v)+"%";std::getline(std::ifstream(dir+"/status"),c);break;}
++                if(std::ifstream(dir+"/capacity")>>v){gauge=v;b=std::to_string(v)+"%";std::getline(std::ifstream(dir+"/status"),c);break;}
+             }
+         }else if(t=="Memory"){
+             std::ifstream mem("/proc/meminfo");std::string key,unit;long long amount,total=0;
+             while(mem>>key>>amount>>unit){
+                 if(key=="MemTotal:")total=amount;
+-                if(key=="MemAvailable:" && total){b=std::to_string(100-amount*100/total)+"%";c="RAM in use";break;}
++                if(key=="MemAvailable:" && total){gauge=int(100-amount*100/total);b=std::to_string(gauge)+"%";c="RAM in use";break;}
+             }
+         }else if(t=="Storage"){
+             struct statvfs st{};
+-            if(!statvfs(homePath().c_str(),&st)){b=std::to_string((st.f_bavail*st.f_frsize)>>30)+" GiB";c="Home · available";}
++            if(!statvfs(homePath().c_str(),&st)){if(st.f_blocks)gauge=int(100-100*st.f_bavail/st.f_blocks);b=std::to_string((st.f_bavail*st.f_frsize)>>30)+" GiB";c="Home · available";}
+         }else{setVisible(false);return;}
++        auto tm=*std::localtime(&now);double w=geometry().width,h=geometry().height;
++        monoStyle=bool(std::ifstream(file+".mono"));
++        analog=t=="Clock"&&!std::ifstream(file+".digital");
++        bool calendar=t=="Calendar";
++        for(auto *l:{title,value,detail})l->setVisible(!calendar&&!analog);
++        int used=0;
++        if(calendar){
++            char month[64]={};std::strftime(month,sizeof month,"%B %Y",&tm);
++            part(used++,month,8,6,w-16,h*.16,h*.081)->setWeight(650);
++            const char *days[]={"M","T","W","T","F","S","S"};
++            double cw=(w-18)/7,ch=(h-11)*.81/7,y=h*.19;
++            for(int j=0;j<7;++j)part(used++,days[j],9+j*cw,y,cw,ch,ch*.55);
++            int day=tm.tm_mday;
++            tm.tm_mday=1;tm.tm_isdst=-1;std::mktime(&tm);int offset=(tm.tm_wday+6)%7;
++            tm.tm_mon++;tm.tm_mday=0;tm.tm_isdst=-1;std::mktime(&tm);
++            for(int n=1;n<=tm.tm_mday;++n){
++                int k=n-1+offset;double x=9+(k%7)*cw,dy=y+(1+k/7)*ch;
++                part(used++,std::to_string(n),x,dy,cw,ch,ch*.60);
++                if(n==day)highlight={x+(cw-ch)/2,dy,ch,ch};
++            }
++        }else if(analog){
++            double radius=std::min(w,h)*.36;
++            for(int i=1;i<=12;++i){
++                auto angle=i*3.14159265/6;
++                part(used++,std::to_string(i),w/2+radius*std::sin(angle)-21,h/2-radius*std::cos(angle)-14,42,28,radius*.215);
++            }
++        }else if(t=="Weather"&&span>1){
++            part(used++,range,w-159,39,142,24,13);
++            for(int i=0;i<6;++i){
++                std::istringstream in(hours[i]);std::string clock,deg,state;in>>clock>>deg>>state;
++                if(clock.empty())continue;
++                double x=12+i*58;
++                part(used++,clock,x,h-75,58,20,11);
++                part(used++,state=="Clear"?"☀":state=="Rain"?"☂":"☁",x,h-55,58,25,18);
++                part(used++,deg,x,h-29,58,20,13);
++            }
++        }
++        for(;used<int(labels.size());++used)if(labels[used])labels[used]->setVisible(false);
+         title->setText(a);value->setText(b);detail->setText(c);
++        setOpacity(window()&&!window()->isActive()?.90:1.);
++        requestLayout();requestPaint();
+     }
+     bool acceptsPointer() const override{return true;}
+     void layout() override{
+-        title->setGeometry({16,12,166,26});value->setGeometry({16,39,166,56});detail->setGeometry({16,102,166,28});
++        double w=geometry().width,h=geometry().height;
++        title->setGeometry({16,12,w-32,26});value->setGeometry({16,39,w-32,56});
++        detail->setGeometry(type=="Weather"&&span>1 ? ui::RectF{w-141,14,125,25}:ui::RectF{16,h-47,w-32,28});
+     }
+     void paint(ui::Painter& p) override{
+-        p.drawRoundedRect(localRect(),{22},{26,50,83,200},1,ui::Color{255,255,255,92});
++        auto r=localRect();double w=r.width,h=r.height;
++        const ui::Color white{255,255,255,245};
++        bool mono=monoStyle;
++        auto top=mono?ui::Color{95,100,109,118}:type=="Weather"?ui::Color{39,138,221,134}:ui::Color{84,113,153,85};
++        auto bottom=mono?ui::Color{27,30,34,164}:ui::Color{18,39,72,125};
++        p.fillRoundedRect(r,24,ui::LinearGradient::vertical(r,top,bottom));
++        p.drawRoundedRect(r,{24},{0,0,0,0},1,ui::Color{255,255,255,112});
++        if(type=="Calendar")p.fillRoundedRect(highlight,highlight.height/2,monoStyle?ui::Color{105,112,125,255}:ui::Color{246,78,76,255});
++        if(gauge>=0){
++            p.fillRoundedRect({16,105,w-32,7},3.5,ui::Color{255,255,255,70});
++            p.fillRoundedRect({16,105,(w-32)*std::clamp(gauge,0,100)/100.,7},3.5,white);
++        }
++        if(analog){
++            double x=w/2,y=h/2,radius=std::min(w,h)*.455;
++            p.fillRoundedRect({x-radius,y-radius,2*radius,2*radius},radius,ui::Color{8,20,45,91});
++            auto point=[&](double n,double len){double a=n*3.14159265/30;return ui::PointF{x+std::sin(a)*radius*len,y-std::cos(a)*radius*len};};
++            for(int i=0;i<60;++i)p.drawLine(point(i,i%5?.94:.90),point(i,.97),white,i%5?0.7:1.7);
++            auto now=std::time(nullptr);auto tm=*std::localtime(&now);
++            p.drawLine({x,y},point(tm.tm_hour*5+tm.tm_min/12.,.49),white,4);
++            p.drawLine({x,y},point(tm.tm_min,.70),white,2.5);
++            p.fillRoundedRect({x-3,y-3,6,6},3,ui::Color{255,155,47,255});
++        }
+     }
+     void pointerPress(const ui::PointerEvent& e) override{
+         press=mapToWindow(e.position);origin={geometry().x,geometry().y};
+         held=e.button==ui::MouseButton::Left;dragged=false;
+         if(e.button!=ui::MouseButton::Right)return;
+         menu=std::make_unique<ui::Menu>();
+-        if(type=="Weather")menu->addItem("Edit Weather…",[this]{open();});
++        if(type=="Weather"){
++            menu->addItem("Edit Weather…",[this]{base::Process::startDetached("cutefish-weather",{id});});
++            menu->addItem("Follow Weather",[this]{base::file::writeAtomically(file+".follow","1");sync();});
++        }
++        if(type=="Clock")menu->addItem(analog?"Digital":"Analog",[this]{
++            if(analog)base::file::writeAtomically(file+".digital","1");else std::remove((file+".digital").c_str());sync();
++        });
++        menu->addItem(monoStyle?"Full Color":"Monochrome",[this]{
++            if(monoStyle)std::remove((file+".mono").c_str());else base::file::writeAtomically(file+".mono","1");
++            sync();
++        });
++        for(int i=1;i<=3;++i)menu->addItem(i==1?"Small":i==2?"Medium":"Large",[this,i]{base::file::writeAtomically(file+".size",std::to_string(i));sync();});
+         menu->addItem("Edit Widgets…",[]{base::Process::startDetached("cutefish-widgets");});
+         menu->addItem("Remove Widget",[this]{std::remove(file.c_str());sync();});
+         menu->popup(window(),press);
+@@ -109,13 +225,15 @@ public:
+         auto pt=mapToWindow(e.position);
+         double x=pt.x-press.x,y=pt.y-press.y;
+         if(!dragged && std::hypot(x,y)<6)return;
+-        dragged=true;place(origin.x+x,origin.y+y);
++        dragged=true;place(origin.x+x,origin.y+y);if(changed)changed();
+     }
+     void pointerRelease(const ui::PointerEvent&) override{
+         if(!held)return;
+         held=false;
+         if(!dragged){open();return;}
+-        std::ofstream(file+".xy")<<geometry().x<<" "<<geometry().y;
++        place(24+std::round((geometry().x-24)/16)*16,52+std::round((geometry().y-52)/16)*16);
++        base::file::writeAtomically(file+".xy",std::to_string(geometry().x)+" "+std::to_string(geometry().y));
++        if(changed)changed();
+     }
+ };
+ }
