@@ -1,0 +1,573 @@
+name: Build packages
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - iso/**
+      - web/**
+      - .github/workflows/iso.yml
+      - .github/workflows/pages.yml
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+    inputs:
+      everything:
+        description: Rebuild every package, changed or not
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages
+  cancel-in-progress: false
+
+env:
+  SUITE: trixie-nightly
+  BUCKET: cutefish-deb
+  PUBLISHED: https://download.cutefish.org/debian
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+      commits: ${{ steps.compare.outputs.commits }}
+      build: ${{ steps.compare.outputs.build }}
+      published: ${{ steps.compare.outputs.published }}
+      projects: ${{ steps.compare.outputs.projects }}
+      webkit: ${{ steps.compare.outputs.webkit }}
+      reuse: ${{ steps.compare.outputs.reuse }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Compare with the published build
+        id: compare
+        env:
+          EVERYTHING: ${{ inputs.everything }}
+        run: |
+          echo "packaging $GITHUB_SHA" > commits
+          while read -r project _; do
+            [[ -z "$project" || "$project" == \#* ]] && continue
+            grep -qs native "debian/$project/debian/source/format" && continue
+            # Built from a pinned release, which the packaging commit names.
+            [[ -f "debian/$project/upstream" ]] && continue
+            echo "$project $(git ls-remote "https://github.com/cutefishos/$project.git" HEAD | cut -f 1)" >> commits
+          done < versions
+          cat commits
+
+          curl -fsSL "$PUBLISHED/dists/$SUITE/commits" > published-commits || : > published-commits
+          curl -fsSL "$PUBLISHED/dists/$SUITE/main/source/Sources.xz" | xz -d > published-sources || : > published-sources
+          published="$(awk '$1 == "packaging" { print $2 }' published-commits)"
+
+          # Everything is built when there is no publish to compare with, or
+          # when what every package is built with changed.
+          everything=false
+          if [[ "$EVERYTHING" == true || -z "$published" || ! -s published-sources ]] \
+             || ! git cat-file -e "$published^{commit}" 2>/dev/null \
+             || ! git diff --quiet "$published" HEAD -- versions debian/build.sh; then
+            everything=true
+          fi
+
+          # Otherwise a project is built when its commit or its packaging moved
+          # since the last publish, or when the publish lacks it; build.sh adds
+          # every project built against one of those. The rest are taken from
+          # the publish as they are.
+          changed=()
+          republish=false
+          if [[ "$everything" == false ]]; then
+            while read -r project _; do
+              [[ -z "$project" || "$project" == \#* ]] && continue
+              source="$(sed -n 's/^Source: //p' "debian/$project/debian/control")"
+              if ! grep -qx "Package: $source" published-sources \
+                 || ! git diff --quiet "$published" HEAD -- "debian/$project" \
+                 || [[ "$(grep "^$project " commits)" != "$(grep "^$project " published-commits)" ]]; then
+                changed+=("$project")
+              fi
+            done < versions
+
+            # A change to how the repository is put together publishes it
+            # again, even with nothing to build.
+            if ! git diff --quiet "$published" HEAD -- debian/publish.sh debian/fetch-published.sh .github/workflows/build.yml; then
+              republish=true
+            fi
+          fi
+
+          if [[ "$everything" == true ]]; then
+            projects="$(debian/build.sh --list)"
+          elif (( ${#changed[@]} > 0 )); then
+            projects="$(debian/build.sh --list --dependents "${changed[@]}")"
+          else
+            projects=
+          fi
+
+          webkit=false
+          build=()
+          for project in $projects; do
+            if [[ "$project" == cutefish-webkit ]]; then
+              webkit=true
+            else
+              build+=("$project")
+            fi
+          done
+
+          reuse=()
+          while read -r project _; do
+            [[ -z "$project" || "$project" == \#* ]] && continue
+            [[ " $projects " == *" $project "* ]] || reuse+=("$project")
+          done < versions
+
+          if [[ -n "$projects" || "$republish" == true ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+          echo "projects=${build[*]}" >> "$GITHUB_OUTPUT"
+          echo "webkit=$webkit" >> "$GITHUB_OUTPUT"
+          echo "reuse=${reuse[*]}" >> "$GITHUB_OUTPUT"
+          {
+            echo "Built: ${projects:-nothing}"
+            echo
+            echo "Taken from the last publish: ${reuse[*]:-nothing}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "build=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
+          {
+            echo "commits<<EOF"
+            cat commits
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+
+  # Every architecture builds the same commits, the ones listed above.
+  build:
+    name: Debian 13 ${{ matrix.arch }}
+    needs: changes
+    if: needs.changes.outputs.projects != ''
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+          df -h /
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: packaging
+
+      - name: Check out the projects
+        env:
+          COMMITS: ${{ needs.changes.outputs.commits }}
+          PROJECTS: ${{ needs.changes.outputs.projects }}
+        run: |
+          echo "$COMMITS" | while read -r project commit; do
+            [[ " $PROJECTS " == *" $project "* ]] || continue
+            git init --quiet "$project"
+            git -C "$project" fetch --quiet --depth 1 "https://github.com/cutefishos/$project.git" "$commit"
+            git -C "$project" checkout --quiet --detach FETCH_HEAD
+          done
+
+      # Skia's GN binary is built for the runner's architecture.
+      - name: Cache Skia
+        if: contains(format(' {0} ', needs.changes.outputs.projects), ' cutefish-toolkit ')
+        uses: actions/cache@v6
+        with:
+          path: cutefish-toolkit/third_party/skia
+          key: skia-${{ matrix.arch }}-${{ hashFiles('cutefish-toolkit/scripts/fetch-skia.sh') }}
+
+      - name: Fetch Skia
+        if: contains(format(' {0} ', needs.changes.outputs.projects), ' cutefish-toolkit ')
+        run: cutefish-toolkit/scripts/fetch-skia.sh
+
+      - name: Fetch PDFium
+        if: contains(format(' {0} ', needs.changes.outputs.projects), ' cutefish-framework ')
+        run: cutefish-framework/scripts/fetch-pdfium.sh
+
+      - name: Build
+        env:
+          BUILD: ${{ needs.changes.outputs.build }}
+          PROJECTS: ${{ needs.changes.outputs.projects }}
+          REUSE: ${{ needs.changes.outputs.reuse }}
+        run: |
+          docker run --rm \
+            -v "$PWD:/work" \
+            -w /work \
+            -e BUILD \
+            -e PROJECTS \
+            -e REUSE \
+            -e SUITE \
+            -e PUBLISHED \
+            debian:trixie \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential \
+                ca-certificates \
+                curl \
+                devscripts \
+                equivs \
+                git \
+                minisign \
+                xz-utils
+
+              # cutefish-ghostty-vt builds with a pinned Zig, which Debian does not package.
+              export PATH="$(packaging/debian/cutefish-ghostty-vt/fetch-zig.sh /opt):$PATH"
+
+              # Build dependencies that are not built here come from the
+              # last publish.
+              if [[ -n "$REUSE" ]]; then
+                curl -fsSL -o /usr/share/keyrings/cutefish.asc "$PUBLISHED/cutefish.asc"
+                echo "deb [signed-by=/usr/share/keyrings/cutefish.asc] $PUBLISHED $SUITE main" \
+                  > /etc/apt/sources.list.d/cutefish.list
+                apt-get update
+              fi
+
+              git config --global --add safe.directory "*"
+              packaging/debian/build.sh --install --snapshot --build "$BUILD" $PROJECTS
+            '
+          sudo chown -R "$(id -u):$(id -g)" packaging/out
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.arch }}
+          path: |
+            packaging/out/debian/*
+            !packaging/out/debian/*-dbgsym_*
+          if-no-files-found: error
+          retention-days: 7
+
+  # WebKit takes hours to build, so it has a job of its own, and a build that
+  # did not reach the publish is kept for the next run.
+  webkit:
+    name: WebKit ${{ matrix.arch }}
+    needs: changes
+    if: needs.changes.outputs.webkit == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: packaging
+
+      - name: Find the commit
+        id: commit
+        env:
+          COMMITS: ${{ needs.changes.outputs.commits }}
+        run: echo "commit=$(echo "$COMMITS" | awk '$1 == "cutefish-webkit" { print $2 }')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the packages
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: packaging/out/debian
+          key: webkit-${{ matrix.arch }}-${{ steps.commit.outputs.commit }}-${{ hashFiles('packaging/debian/cutefish-webkit/**', 'packaging/debian/build.sh') }}
+
+      - name: Free disk space
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+          df -h /
+
+      - name: Check out WebKit
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          COMMIT: ${{ steps.commit.outputs.commit }}
+        run: |
+          git init --quiet cutefish-webkit
+          git -C cutefish-webkit fetch --quiet --depth 1 https://github.com/cutefishos/cutefish-webkit.git "$COMMIT"
+          git -C cutefish-webkit checkout --quiet --detach FETCH_HEAD
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          BUILD: ${{ needs.changes.outputs.build }}
+        run: |
+          docker run --rm \
+            -v "$PWD:/work" \
+            -w /work \
+            -e BUILD \
+            debian:trixie \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential \
+                ca-certificates \
+                devscripts \
+                equivs \
+                git \
+                xz-utils
+
+              git config --global --add safe.directory "*"
+              packaging/debian/build.sh --install --snapshot --build "$BUILD" cutefish-webkit
+            '
+          sudo chown -R "$(id -u):$(id -g)" packaging/out
+          rm -f packaging/out/debian/*-dbgsym_*
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: webkit-${{ matrix.arch }}
+          path: packaging/out/debian/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # The build jobs may have been skipped, which by default skips every job
+  # after them.
+  repository:
+    name: Repository
+    needs: [changes, build, webkit]
+    if: >-
+      !cancelled()
+      && needs.changes.outputs.changed == 'true'
+      && !contains(needs.*.result, 'failure')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: packaging
+
+      - name: Download packages
+        if: needs.build.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: out
+
+      - name: Download WebKit
+        if: needs.webkit.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: webkit-*
+          path: out
+
+      - name: Add WebKit
+        run: |
+          for arch in amd64 arm64; do
+            mkdir -p "out/packages-$arch"
+            if [[ -d "out/webkit-$arch" ]]; then
+              cp "out/webkit-$arch"/* "out/packages-$arch/"
+            fi
+          done
+
+      - name: Take the rest from the last publish
+        if: needs.changes.outputs.reuse != ''
+        env:
+          REUSE: ${{ needs.changes.outputs.reuse }}
+          COMPARED: ${{ needs.changes.outputs.published }}
+        run: |
+          # A run re-run after a later publish would mix its packages with
+          # ones built against newer dependencies.
+          current="$(curl -fsSL "$PUBLISHED/dists/$SUITE/commits" | awk '$1 == "packaging" { print $2 }')"
+          if [[ "$current" != "$COMPARED" ]]; then
+            echo "The repository was published again since this run compared with it; start a new run." >&2
+            exit 1
+          fi
+          packaging/debian/fetch-published.sh "$PUBLISHED" "$SUITE" published $REUSE
+
+      # The amd64 build provides the sources and the Architecture: all
+      # packages.
+      - name: Index
+        env:
+          SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          # Built packages first, amd64 before arm64, then the ones taken
+          # from the last publish.
+          inputs=()
+          if [[ -d published ]]; then
+            inputs+=(--add published)
+          fi
+          inputs+=("$SUITE" repo)
+          for arch in amd64 arm64; do
+            if compgen -G "out/packages-$arch/*.changes" > /dev/null; then
+              inputs+=("out/packages-$arch")
+            fi
+          done
+
+          docker run --rm \
+            -v "$PWD:/work" \
+            -w /work \
+            -e SIGNING_KEY \
+            -e INPUTS="${inputs[*]}" \
+            debian:trixie \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                apt-utils \
+                devscripts \
+                gnupg \
+                xz-utils
+
+              if [[ -n "$SIGNING_KEY" ]]; then
+                gpg --batch --import <<< "$SIGNING_KEY"
+                packaging/debian/publish.sh --sign $INPUTS
+              else
+                packaging/debian/publish.sh $INPUTS
+              fi
+            '
+
+      - name: Checksums
+        env:
+          COMMITS: ${{ needs.changes.outputs.commits }}
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" repo
+          echo "$COMMITS" > "repo/dists/$SUITE/commits"
+          (cd repo && find "pool/$SUITE" -type f | sort | xargs sha256sum) > "repo/dists/$SUITE/SHA256SUMS"
+          cat "repo/dists/$SUITE/SHA256SUMS"
+          {
+            echo "## Commits"
+            echo '```'
+            cat "repo/dists/$SUITE/commits"
+            echo '```'
+            echo "## SHA-256"
+            echo '```'
+            cat "repo/dists/$SUITE/SHA256SUMS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: repo/dists/${{ env.SUITE }}/SHA256SUMS
+
+      - name: Upload repository
+        uses: actions/upload-artifact@v7
+        with:
+          name: cutefish-debian-13
+          path: repo/
+          if-no-files-found: error
+          retention-days: 7
+
+  # A clean system on each architecture installs the desktop from the new
+  # repository, checking its signature too, before anything is published.
+  install:
+    name: Install ${{ matrix.arch }}
+    needs: repository
+    if: ${{ !cancelled() && needs.repository.result == 'success' }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - name: Download repository
+        uses: actions/download-artifact@v8
+        with:
+          name: cutefish-debian-13
+          path: repo
+
+      - name: Install
+        run: |
+          signed=trusted=yes
+          if [[ -f "repo/dists/$SUITE/InRelease" ]]; then
+            signed=signed-by=/repo/cutefish.asc
+          fi
+          docker run --rm \
+            -v "$PWD/repo:/repo:ro" \
+            -e SUITE \
+            -e SIGNED="$signed" \
+            -e DEBIAN_FRONTEND=noninteractive \
+            debian:trixie \
+            bash -euo pipefail -c '
+              echo "deb [$SIGNED] file:/repo $SUITE main" > /etc/apt/sources.list.d/cutefish.list
+              apt-get update
+              apt-get install -y cutefish-desktop cutefish-webkit
+              dpkg -l | grep cutefish
+            '
+
+  publish:
+    name: Publish
+    needs: install
+    if: ${{ !cancelled() && needs.install.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: packaging
+
+      - name: Download repository
+        uses: actions/download-artifact@v8
+        with:
+          name: cutefish-debian-13
+          path: repo
+
+      - name: Publish
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          if [[ -z "$R2_ACCOUNT_ID" || ! -f repo/dists/$SUITE/InRelease ]]; then
+            echo "R2 or the signing key is not configured; skipping."
+            exit 0
+          fi
+          s3() { aws s3 --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" "$@"; }
+
+          # New packages go up before the indexes that name them, and old
+          # ones are removed only after the indexes stop naming them.
+          s3 sync "repo/pool/$SUITE" "s3://$BUCKET/debian/pool/$SUITE"
+          s3 sync "repo/dists/$SUITE" "s3://$BUCKET/debian/dists/$SUITE" --delete
+          s3 cp repo/cutefish.asc "s3://$BUCKET/debian/cutefish.asc"
+          packaging/web/publish.sh "$BUCKET"
+          s3 sync "repo/pool/$SUITE" "s3://$BUCKET/debian/pool/$SUITE" --delete
+
+      # A run started with the workflow's own token is the one kind that may
+      # start another workflow.
+      - name: Build the ISO
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run iso.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+
+      # A repository built on the packages published here rebuilds its own
+      # once they are out; it and the token that may start it are secrets.
+      - name: Start the build that follows
+        env:
+          GH_TOKEN: ${{ secrets.FOLLOW_UP_TOKEN }}
+          REPOSITORY: ${{ secrets.FOLLOW_UP_REPOSITORY }}
+        run: |
+          if [[ -z "$GH_TOKEN" || -z "$REPOSITORY" ]]; then
+            echo "No build follows this one; skipping."
+            exit 0
+          fi
+          gh workflow run package.yml --repo "$REPOSITORY" --ref main -f only-when-changed=true

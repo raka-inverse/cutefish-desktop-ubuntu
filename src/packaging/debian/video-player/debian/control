@@ -1,0 +1,26 @@
+Source: cutefish-video-player
+Section: video
+Priority: optional
+Maintainer: Reion Wong <reionwong@gmail.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               cutefish-toolkit,
+               libavcodec-dev,
+               libavformat-dev,
+               libavutil-dev,
+               libicu-dev,
+               libmpv-dev (>= 0.35),
+               libpng-dev,
+               libswscale-dev,
+               pkg-config
+Standards-Version: 4.7.2
+Homepage: https://github.com/cutefishos/video-player
+
+Package: cutefish-video-player
+Architecture: any
+Depends: cutefish-toolkit,
+         libmpv2,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: CutefishOS Video Player
+ Play local video files and control playback, volume and subtitles.
