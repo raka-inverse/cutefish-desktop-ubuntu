@@ -1,0 +1,119 @@
+diff --git a/src/shell/menubar/menu_bar.cpp b/src/shell/menubar/menu_bar.cpp
+--- a/src/shell/menubar/menu_bar.cpp
++++ b/src/shell/menubar/menu_bar.cpp
+@@ -22,8 +22,8 @@
+ static const base::LogCategory cfMenuBar("cutefish.shell.menubar");
+ 
+ static const char *const kControlKeys[] = {"MenuBar/ShowWiFi", "MenuBar/ShowBattery", "MenuBar/ShowSound",
+-                                           "MenuBar/ShowBluetooth","MenuBar/ShowSearch","MenuBar/ShowWidgets","MenuBar/ShowWeather"};
+-static constexpr bool kControlDefaults[] = {true, true, true, false, true, false, false};
++                                           "MenuBar/ShowBluetooth","MenuBar/ShowSearch"};
++static constexpr bool kControlDefaults[] = {true, true, true, false, true};
+ static const char *const kBackgroundKey = "MenuBar/ShowBackground";
+ 
+ namespace {
+@@ -181,8 +181,6 @@
+ std::optional<MenuBar::Control> MenuBar::controlFromName(const std::string &name)
+ {
+     if(name=="search") return Control::Search;
+-    if(name=="widgets") return Control::Widgets;
+-    if(name=="weather") return Control::Weather;
+     if (name == "wifi")
+         return Control::WiFi;
+     if (name == "battery")
+diff --git a/src/shell/menubar/menu_bar.h b/src/shell/menubar/menu_bar.h
+--- a/src/shell/menubar/menu_bar.h
++++ b/src/shell/menubar/menu_bar.h
+@@ -40,7 +40,7 @@
+         WiFi,
+         Battery,
+         Sound,
+-        Bluetooth, Search, Widgets, Weather,
++        Bluetooth, Search,
+     };
+ 
+     // `tasks` may be null.
+@@ -85,7 +85,7 @@
+     base::Signal<> backgroundChanged;
+ 
+ private:
+-    static constexpr int kControlCount = 7;
++    static constexpr int kControlCount = 5;
+ 
+     void reloadLanguage();
+     void updateTimeFormat();
+@@ -105,7 +105,7 @@
+     base::dbus::Match m_languageChanged;
+     base::Job m_language;
+     base::Job m_controlsLoad;
+-    std::array<bool, kControlCount> m_controlShown {true, true, true, false, true, false, false};
++    std::array<bool, kControlCount> m_controlShown {true, true, true, false, true};
+     std::array<bool, kControlCount> m_controlSet {};
+     bool m_backgroundShown = false;
+     bool m_backgroundSet = false;
+diff --git a/src/shell/menubar/menu_bar_window.cpp b/src/shell/menubar/menu_bar_window.cpp
+--- a/src/shell/menubar/menu_bar_window.cpp
++++ b/src/shell/menubar/menu_bar_window.cpp
+@@ -181,14 +181,6 @@
+     m_network = statusIcon("network", Panel::Network, MenuBar::Control::WiFi);
+     m_battery = statusIcon("battery", Panel::Battery, MenuBar::Control::Battery);
+     m_battery->setIconWidth(BarContext::kIconSize + 6);
+-    auto appIcon=[this](const char* id,const char* text,const char* program) {
+-        auto *icon=m_root->addChild<StatusIcon>(this);
+-        icon->setName(id);
+-        icon->setIconWidth(0);
+-        icon->setLabel(text);
+-        icon->onClicked=[program](const ui::PointerEvent&){base::Process::startDetached(program);};
+-        return icon;
+-    };
+     m_searchRC=m_root->addChild<StatusIcon>(this);
+     m_searchRC->setName("search");
+     m_searchRC->setGlyph("search");
+@@ -196,8 +188,6 @@
+         if(auto *bus=base::dbus::Connection::session())
+             base::dbus::Proxy(bus,"org.cutefish.Launchpad","/Launchpad","org.cutefish.Launchpad").send("toggleSearchFromBar");
+     };
+-    m_widgetsRC=appIcon("widgets","▦","/usr/bin/cutefish-widgets");
+-    m_weatherRC=appIcon("weather","☀","/usr/bin/cutefish-weather");
+     m_control = statusIcon("control", Panel::ControlCenter, std::nullopt);
+     m_control->setIconName("control");
+     m_clock = m_root->addChild<ClockItem>(this);
+@@ -354,7 +344,7 @@
+     if (wm::StatusItems *items = m_shell->windowManager() ? m_shell->windowManager()->statusItems() : nullptr) {
+         items->setAppearance(light, textColor().argb());
+     }
+-    for (StatusIcon *icon : {m_volume, m_bluetooth, m_network, m_battery, m_searchRC, m_widgetsRC, m_weatherRC, m_control})
++    for (StatusIcon *icon : {m_volume, m_bluetooth, m_network, m_battery, m_searchRC, m_control})
+         icon->updateLook();
+     m_clock->updateLook();
+     m_recording->updateLook();
+@@ -441,8 +431,6 @@
+ {
+     const MenuBarIndicators::Audio audio = m_indicators ? m_indicators->audio() : MenuBarIndicators::Audio();
+     m_searchRC->setVisible(m_menuBar->isControlShown(MenuBar::Control::Search));
+-    m_widgetsRC->setVisible(m_menuBar->isControlShown(MenuBar::Control::Widgets));
+-    m_weatherRC->setVisible(m_menuBar->isControlShown(MenuBar::Control::Weather));
+     m_volume->setVisible(audio.hasSink && m_menuBar->isControlShown(MenuBar::Control::Sound));
+     const double level = audio.hasSink ? audio.volume * 100.0 : -1;
+     const char *volumeIcon = level <= 0 ? "audio-volume-muted-symbolic"
+@@ -507,7 +495,7 @@
+     preferred(m_statusItems, m_statusItems->preferredWidth());
+     m_tray->setVisible(m_tray->count() > 0);
+     preferred(m_tray, m_tray->preferredWidth());
+-    for (StatusIcon *icon : {m_volume, m_bluetooth, m_network, m_battery, m_searchRC, m_widgetsRC, m_weatherRC, m_control})
++    for (StatusIcon *icon : {m_volume, m_bluetooth, m_network, m_battery, m_searchRC, m_control})
+         preferred(icon, icon->preferredWidth());
+     preferred(m_clock, m_clock->preferredWidth());
+     m_root->requestLayout();
+diff --git a/src/shell/menubar/menu_bar_window.h b/src/shell/menubar/menu_bar_window.h
+--- a/src/shell/menubar/menu_bar_window.h
++++ b/src/shell/menubar/menu_bar_window.h
+@@ -124,7 +124,7 @@
+     StopItem *m_agentControl = nullptr;
+     StatusItemsView *m_statusItems = nullptr;
+     SystemTrayView *m_tray = nullptr;
+-    StatusIcon *m_searchRC = nullptr, *m_widgetsRC = nullptr, *m_weatherRC = nullptr;
++    StatusIcon *m_searchRC = nullptr;
+     StatusIcon *m_volume = nullptr;
+     StatusIcon *m_bluetooth = nullptr;
+     StatusIcon *m_network = nullptr;

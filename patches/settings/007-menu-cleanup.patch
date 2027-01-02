@@ -1,0 +1,83 @@
+diff --git a/rc2/main.cpp b/rc2/main.cpp
+--- a/rc2/main.cpp
++++ b/rc2/main.cpp
+@@ -182,13 +182,26 @@
+         if(armed&&e.button==ui::MouseButton::Left&&localRect().contains(e.position)&&action){auto fn=action;fn();}
+     }
+ };
++class PanelTitle final : public ui::View {
++    ui::Label* text;
++public:
++    explicit PanelTitle(const string& name) : text(addChild<ui::Label>(name)) {
++        text->setWeight(650);
++    }
++    ui::SizeF sizeHint() const override { return text->sizeHint(); }
++    void layout() override {
++        const double h = text->sizeHint().height;
++        text->setGeometry({0, (geometry().height - h) / 2.0, geometry().width, h});
++    }
++};
++
+ class Panel:public ui::View{
+ public:
+     ui::WindowHeader *header=addChild<ui::WindowHeader>();
+     ui::Label* hint=addChild<ui::Label>();
+     Panel(const string& name){
+         header->setMaximizeEnabled(false);
+-        auto* label=header->setContent<ui::Label>(name);label->setWeight(650);
++        header->setContent<PanelTitle>(name);
+         hint->setFontSize(12);
+     }
+     int lastMode=-1;
+diff --git a/src/pages/menubar/menubarpage.cpp b/src/pages/menubar/menubarpage.cpp
+--- a/src/pages/menubar/menubarpage.cpp
++++ b/src/pages/menubar/menubarpage.cpp
+@@ -44,8 +44,6 @@
+     {
+         const Settings shell(paths::cutefishConfig("shell"));
+         rcSearch=shell.boolValue("MenuBar/ShowSearch", true);
+-        rcWeather=shell.boolValue("MenuBar/ShowWeather", false);
+-        rcWidgets=shell.boolValue("MenuBar/ShowWidgets", false);
+         m_wifi = shell.boolValue("MenuBar/ShowWiFi", true);
+         m_battery = shell.boolValue("MenuBar/ShowBattery", true);
+         m_sound = shell.boolValue("MenuBar/ShowSound", true);
+@@ -56,8 +54,6 @@
+     bool isControlShown(const std::string& control) const
+     {
+         if(control=="search") return rcSearch;
+-        if(control=="weather") return rcWeather;
+-        if(control=="widgets") return rcWidgets;
+         if (control == kWiFi)
+             return m_wifi;
+         if (control == kBattery)
+@@ -71,7 +67,7 @@
+ 
+     void setControlShown(const std::string& control, bool shown)
+     {
+-        bool* value = control=="widgets" ? &rcWidgets : control=="weather" ? &rcWeather : control=="search" ? &rcSearch : control == kWiFi        ? &m_wifi
++        bool* value = control=="search" ? &rcSearch : control == kWiFi        ? &m_wifi
+                       : control == kBattery   ? &m_battery
+                       : control == kSound     ? &m_sound
+                       : control == kBluetooth ? &m_bluetooth
+@@ -98,8 +94,6 @@
+     bool m_sound = true;
+     bool m_bluetooth = false;
+     bool rcSearch=false;
+-    bool rcWeather=false;
+-    bool rcWidgets=false;
+     bool m_background = false;
+ };
+ 
+@@ -163,12 +157,6 @@
+         addControl(window, list, MenuBarSettings::kBluetooth, "bluetooth");
+         addControl(window, list, MenuBarSettings::kBattery, "battery");
+         addControl(window, list, MenuBarSettings::kSound, "sound");
+-        auto* rcWidgets=list->addChild<SwitchRow>(tr("Widgets"));
+-        rcWidgets->setChecked(m_settings.isControlShown("widgets"));
+-        rcWidgets->onToggled=[this](bool v){m_settings.setControlShown("widgets",v);};
+-        auto* rcWeather=list->addChild<SwitchRow>(tr("Weather"));
+-        rcWeather->setChecked(m_settings.isControlShown("weather"));
+-        rcWeather->onToggled=[this](bool v){m_settings.setControlShown("weather",v);};
+         auto* rcSearch=list->addChild<SwitchRow>(tr("Search"));
+         rcSearch->setChecked(m_settings.isControlShown("search"));
+         rcSearch->onToggled=[this](bool v){m_settings.setControlShown("search",v);};

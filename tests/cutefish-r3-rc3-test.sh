@@ -34,7 +34,8 @@ ask 'Esc returns focus and Search absent from Dock and switcher?'
 ask 'Super+Space opens Search and toggles closed. Open Apps remains independent.'
 ask 'Keyboard Shortcuts > General > Show Cutefish Search accepts a free combination. Test and restore.'
 ask 'Search 17*3, app, file, Display, weather Metro. Select and open using arrows and Enter.'
-ask 'Hide Search via Menu Bar. Shortcut still works. Toggle Widgets and Weather independently.'
+ask 'Hide Search via Menu Bar. Shortcut still works. Verify Widgets and Weather have no menu bar icons or toggles.'
+ask 'Open Edit Widgets and Edit Weather. Both titles should align vertically with the window buttons.'
 section W
 ask "Drag Weather Medium from gallery, check clock analog, calendar, resize and monochrome."
 ask 'Desktop > Edit Widgets. Add two widgets, drag, click Clock and Calendar, verify empty desktop clicks.'
