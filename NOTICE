@@ -1,0 +1,25 @@
+Cutefish Desktop for Ubuntu | independent downstream distribution
+
+Original downstream work copyright 2026 Raka Wijaya. See LICENSE.
+Cutefish components include work copyright 2026 Reion Wong and other
+contributors. See each component and its Debian copyright file. Preserve
+file-level credits. This index supplements the full terms and notices.
+
+* Compositor includes Chromium and ChromiumOS material, sommelier and Apple
+  code. Preserve LICENSE.chromium, LICENSE.sommelier and LICENSE.apsl.
+  src/input/pointer_acceleration.cpp within this component is APSL-2.0.
+* Terminal is MIT. Static libghostty-vt adds third-party notices.
+* Toolkit includes test fonts (OFL-1.1). Review Skia and PDFium, their
+  transitive dependencies and embedded notices at the exact build revisions.
+* Icons credit Colloid-icon-theme. See src/icons/LICENSE and README.md.
+* Wallpaper and account photos use Unsplash terms. Avatar credits are in
+  src/wallpapers/avatars/README.md. Verify remaining photo provenance.
+* Plymouth declares GPLv3. Its logo script credits Uri herrera and
+  Frédéric Gaudet under GPL-2.0-or-later. The GPLv3 text is in
+  src/icons/LICENSE. See the package copyright file for the script terms.
+* Packaging points to per-package notices. The scope for shared packaging,
+  iso/ and web/ and the unused installer metadata still needs review.
+
+Publication review remains open. Match shipped binaries with corresponding
+sources and build inputs. Verify installed notices in the final packages.
+No upstream endorsement is implied.

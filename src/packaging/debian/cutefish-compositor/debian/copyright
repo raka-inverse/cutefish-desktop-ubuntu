@@ -4,6 +4,7 @@ Source: https://github.com/cutefishos/cutefish-compositor
 
 Files: *
 Copyright: 2012-2023 The Chromium Authors
+           2026 Jordi Gomez <gnugomez@gmail.com>
            2014-2021 The ChromiumOS Authors
            2026 Reion Wong <reionwong@gmail.com>
 License: BSD-3-Clause

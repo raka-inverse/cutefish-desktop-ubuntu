@@ -1,3 +1,20 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: cutefish-plymouth-theme
 Source: https://github.com/cutefishos/plymouth-theme
+
+Files: *
+Copyright: Cutefish Plymouth Theme contributors (individual asset credits under review)
+License: GPL-3
+Comment: The upstream README declares GPLv3 for the project.
+
+Files: cutefish-logo/cutefish-logo.script
+Copyright: 2016 Uri herrera <uri_herrera@nitrux.in>
+           2013 Frédéric Gaudet <fred@linuxmint.com>
+License: GPL-2+
+
+License: GPL-3
+ On Debian and Ubuntu systems see /usr/share/common-licenses/GPL-3.
+
+License: GPL-2+
+ Version 2 or, at your option, any later version.
+ On Debian and Ubuntu systems see /usr/share/common-licenses/GPL-2.

@@ -41,6 +41,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check notices and packaging paths
+        run: python3 scripts/check-notices.py
+
       - name: Runner hardware information
         run: |
           echo "Build variant: $BUILD_VARIANT"
@@ -168,7 +171,7 @@ jobs:
 
           cp packages/*.deb dist/packages/
           cp SHA256SUMS dist/
-          cp versions.lock SOURCE-NOTICES.tsv dist/
+          cp versions.lock SOURCE-NOTICES.tsv NOTICE UPSTREAM.md notice-checksums.txt dist/
           cp logs/manifest dist/
           cp logs/package-list dist/
           cp LICENSE dist/

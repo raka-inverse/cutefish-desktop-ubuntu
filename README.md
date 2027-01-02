@@ -1,6 +1,6 @@
 ## Monorepo migration candidate
 
-Edit src/<component> and src/packaging/debian directly. Old patches are retained for reference only, except patches/skia-only.patch. versions.lock records import provenance and pins external Skia. PDFium is fetched separately. Review SOURCE-NOTICES.tsv before publication. The following documentation describes the original baseline.
+Edit src/<component> and src/packaging/debian directly. Old patches are retained for reference only, except patches/skia-only.patch. versions.lock records import provenance and pins external Skia. PDFium is fetched separately. Review SOURCE-NOTICES.tsv before publication. See [NOTICE](NOTICE) and [UPSTREAM.md](UPSTREAM.md). Run `python3 scripts/check-notices.py` before builds. This checks integrity only. Use a fresh checkout for each build. The remaining historical instructions refer to the original baseline unless updated below.
 
 # Cutefish Desktop for Ubuntu
 
@@ -76,10 +76,10 @@ Legacy hardware compatibility still needs verification on physical devices.
 ## How the build works
 
 1. [versions.lock](versions.lock) records the upstream commit and archive SHA-256 checksum for each source.
-2. The build downloads and verifies the source archives. [scripts/prepare](scripts/prepare) applies the [Ubuntu patches](patches/) in a deterministic order.
+2. CI copies local components and Debian packaging. It downloads pinned Skia, applies the Skia-only patch, and retrieves PDFium, Zig and Ghostty separately.
 3. [GitHub Actions](https://github.com/raka-inverse/cutefish-desktop-ubuntu/actions) builds and validates the packages. The resulting ZIP includes the DEBs, build information, package list, source lockfile, and checksums.
 
-Upstream updates are adopted by changing the pinned revisions and reviewing the affected patches. Rebuilding an existing revision keeps the same upstream source selection.
+Review subtree updates against the local changes and record new pins. Editing versions.lock alone does not update imported sources.
 
 ## R3 testing
 
