@@ -1,0 +1,2453 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: cutefish-disk-utility\n"
+"Report-Msgid-Bugs-To: https://github.com/cutefishos\n"
+"POT-Creation-Date: 2026-11-21 01:52+0800\n"
+"PO-Revision-Date: 2026-11-21 01:52+0800\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: hu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/actions.cpp src/views/diskwindow.cpp
+msgid "View"
+msgstr "Nézet"
+
+#: src/actions.cpp
+msgid "Add Partition…"
+msgstr "Partíció hozzáadása…"
+
+#: src/actions.cpp
+msgid "Delete Partition…"
+msgstr "Partíció törlése…"
+
+#: src/actions.cpp
+msgid "First Aid…"
+msgstr "Elsősegély…"
+
+#: src/actions.cpp
+msgid "Partition…"
+msgstr "Particionálás…"
+
+#: src/actions.cpp
+msgid "Erase…"
+msgstr "Letörlés…"
+
+#: src/actions.cpp
+msgid "Restore…"
+msgstr "Visszaállítás…"
+
+#: src/actions.cpp
+msgid "Mount"
+msgstr "Csatolás"
+
+#: src/actions.cpp src/dialogs/diskimages.cpp
+msgid "Unmount"
+msgstr "Leválasztás"
+
+#: src/actions.cpp
+msgid "Get Info"
+msgstr "Információk"
+
+#: src/actions.cpp
+msgid "Eject"
+msgstr "Kiadás"
+
+#: src/actions.cpp
+msgid "Rename…"
+msgstr "Átnevezés…"
+
+#: src/actions.cpp
+msgid "Lock"
+msgstr "Zárolás"
+
+#: src/actions.cpp
+msgid "Open Disk Image…"
+msgstr "Lemezkép megnyitása…"
+
+#: src/actions.cpp
+msgid "Blank Image…"
+msgstr "Üres lemezkép…"
+
+#: src/actions.cpp
+msgid "Image from Selection…"
+msgstr "Lemezkép a kijelölésből…"
+
+#: src/actions.cpp
+msgid "An operation on this disk is in progress."
+msgstr "Ezen a lemezen már folyamatban van egy művelet."
+
+#: src/actions.cpp
+msgid "Nothing is restored onto the system's disk: the copy would bring another volume's identity, and the computer could start from the wrong one."
+msgstr "A rendszerlemezre nem állítható vissza semmi: a másolat egy másik kötet azonosítóját hozná magával, és a számítógép rossz kötetről indulhatna el."
+
+#: src/actions.cpp src/dialogs/partition_plan.cpp
+#: src/dialogs/volume_actions.cpp
+msgid "A Master Boot Record holds at most four partitions."
+msgstr "Egy Master Boot Record legfeljebb négy partíciót tartalmazhat."
+
+#: src/actions.cpp src/dialogs/partition_plan.cpp
+#: src/dialogs/volume_actions.cpp
+msgid "There is no free space for another partition."
+msgstr "Nincs szabad hely egy újabb partíció számára."
+
+#: src/actions.cpp
+msgid "A partition in it is mounted or unlocked."
+msgstr "Az egyik partíciója csatolva vagy feloldva van."
+
+#: src/dialogs/choice_button.cpp
+#, python-brace-format
+msgid "{choice} ({reason})"
+msgstr "{choice} ({reason})"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Preparing…"
+msgstr "Előkészítés…"
+
+#: src/dialogs/copyprogress.cpp src/dialogs/erase.cpp src/dialogs/partition.cpp
+msgid "Stop"
+msgstr "Leállítás"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Stopping…"
+msgstr "Leállítás…"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Unmounting…"
+msgstr "Leválasztás…"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Opening…"
+msgstr "Megnyitás…"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Stopped. The incomplete image file was removed."
+msgstr "Leállítva. A félkész lemezképfájl törölve lett."
+
+#: src/dialogs/copyprogress.cpp
+msgid "Stopped."
+msgstr "Leállítva."
+
+#: src/dialogs/copyprogress.cpp
+msgid "The destination was overwritten in part. Restore or erase it again before you use it."
+msgstr "A célhely részben felülíródott. Használat előtt állítsa vissza vagy törölje le újra."
+
+#: src/dialogs/copyprogress.cpp
+msgid "The incomplete image file was removed."
+msgstr "A félkész lemezképfájl törölve lett."
+
+#: src/dialogs/diskimages.cpp
+msgid "The new image could not be mounted."
+msgstr "Az új lemezképet nem sikerült csatolni."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Restoring “{name}”"
+msgstr "„{name}” visszaállítása"
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Copying “{source}” onto “{target}”."
+msgstr "„{source}” másolása ide: „{target}”."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” was restored."
+msgstr "„{name}” visszaállítva."
+
+#: src/dialogs/diskimages.cpp
+msgid "A copy is in progress."
+msgstr "Egy másolás már folyamatban van."
+
+#: src/dialogs/diskimages.cpp src/views/sidebar.cpp
+msgid "Disk Images"
+msgstr "Lemezképek"
+
+#: src/dialogs/diskimages.cpp
+msgid "All Files"
+msgstr "Minden fájl"
+
+#: src/dialogs/diskimages.cpp
+msgid "Open Disk Image"
+msgstr "Lemezkép megnyitása"
+
+#: src/dialogs/diskimages.cpp
+msgid "Open"
+msgstr "Megnyitás"
+
+#: src/dialogs/diskimages.cpp
+msgid "Open read-only"
+msgstr "Megnyitás csak olvashatóként"
+
+#: src/dialogs/diskimages.cpp
+msgid "Restore from Disk Image"
+msgstr "Visszaállítás lemezképből"
+
+#: src/dialogs/diskimages.cpp
+msgid "Choose"
+msgstr "Kiválasztás"
+
+#: src/dialogs/diskimages.cpp
+msgid "Save Image As"
+msgstr "Lemezkép mentése másként"
+
+#: src/dialogs/diskimages.cpp
+msgid "Save"
+msgstr "Mentés"
+
+#: src/dialogs/diskimages.cpp
+msgid "Choose a Folder"
+msgstr "Mappa kiválasztása"
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” could not be opened."
+msgstr "„{name}” nem nyitható meg."
+
+#: src/dialogs/diskimages.cpp src/dialogs/newimage.cpp
+#: src/dialogs/volume_format.cpp
+msgid "Untitled"
+msgstr "Névtelen"
+
+#: src/dialogs/diskimages.cpp
+msgid "The image could not be created."
+msgstr "A lemezképet nem sikerült létrehozni."
+
+#: src/dialogs/diskimages.cpp
+msgid "The file is an attached disk image. Eject it first."
+msgstr "Ez a fájl egy csatolt lemezkép. Először adja ki."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "The image cannot be saved on “{name}” itself. Choose a folder on another disk."
+msgstr "A lemezkép nem menthető magára a(z) „{name}” eszközre. Válasszon egy mappát egy másik lemezen."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” holds the running system, so it cannot be unmounted to be read."
+msgstr "„{name}” tartalmazza a futó rendszert, így nem választható le az olvasáshoz."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Creating “{name}”"
+msgstr "„{name}” létrehozása"
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Copying “{source}” into “{file}”."
+msgstr "„{source}” másolása a(z) „{file}” fájlba."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{file}” was created."
+msgstr "„{file}” létrehozva."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” must be unmounted to make an image of it."
+msgstr "„{name}” leválasztása szükséges a lemezkép elkészítéséhez."
+
+#: src/dialogs/diskimages.cpp
+msgid "It is unmounted, and locked when it is encrypted, before it is read, and stays so afterwards."
+msgstr "Olvasás előtt leválasztásra – és ha titkosított, zárolásra – kerül, majd utána is így marad."
+
+#: src/dialogs/diskimages.cpp
+msgid "Another copy is in progress."
+msgstr "Egy másik másolás már folyamatban van."
+
+#: src/dialogs/diskimages.cpp
+msgid "Wait for it to finish, or stop it first."
+msgstr "Várja meg, amíg befejeződik, vagy előbb állítsa le."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "Erase “{name}”"
+msgstr "„{name}” letörlése"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "Erasing “{name}” deletes every volume on it and everything stored on them. This can't be undone. Choose a name, a format and a partition scheme for it."
+msgstr "„{name}” letörlése törli a rajta lévő összes kötetet és minden rajtuk tárolt adatot. Ez nem vonható vissza. Válasszon nevet, formátumot és partíciósémát."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "Erasing “{name}” deletes everything stored on it. This can't be undone. Choose a name and a format for it."
+msgstr "„{name}” letörlése törli a rajta tárolt összes adatot. Ez nem vonható vissza. Válasszon nevet és formátumot."
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp src/dialogs/partition.cpp
+#: src/dialogs/rename.cpp src/dialogs/volume_actions.cpp
+#: src/udisks/properties.cpp
+msgid "Name"
+msgstr "Név"
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp src/dialogs/partition.cpp
+#: src/dialogs/volume_actions.cpp src/udisks/properties.cpp
+msgid "Format"
+msgstr "Formátum"
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp
+msgid "Scheme"
+msgstr "Séma"
+
+#: src/dialogs/erase.cpp
+msgid "Encrypt"
+msgstr "Titkosítás"
+
+#: src/dialogs/erase.cpp src/dialogs/unlock.cpp
+msgid "Passphrase"
+msgstr "Jelmondat"
+
+#: src/dialogs/erase.cpp src/dialogs/unlock.cpp
+msgid "Required"
+msgstr "Kötelező"
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp
+msgid "Verify"
+msgstr "Megerősítés"
+
+#: src/dialogs/erase.cpp
+msgid "The volume can only be read after unlocking it with the passphrase. If you forget the passphrase, the data can't be recovered."
+msgstr "A kötet csak a jelmondattal történő feloldás után olvasható. Ha elfelejti a jelmondatot, az adatok nem állíthatók vissza."
+
+#: src/dialogs/erase.cpp
+msgid "Security Options…"
+msgstr "Biztonsági beállítások…"
+
+#: src/dialogs/erase.cpp
+msgid "Erase"
+msgstr "Letörlés"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "needs at least {size}"
+msgstr "legalább {size} szükséges"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "{format} can't be chosen: {reason}"
+msgstr "{format} nem választható: {reason}"
+
+#: src/dialogs/erase.cpp
+msgid "The passphrases don't match."
+msgstr "A jelmondatok nem egyeznek."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "A Master Boot Record reaches only the first {reach} of “{name}”; the other {rest} stay unused. Choose GUID Partition Map to use all of it."
+msgstr "Egy Master Boot Record csak „{name}” első {reach} területét éri el; a fennmaradó {rest} kihasználatlan marad. Válassza a GUID partíciós táblát a teljes kapacitás használatához."
+
+#: src/dialogs/erase.cpp
+msgid "The data is overwritten with zeros first, which takes as long as writing the whole volume once."
+msgstr "Az adatokat először nullákkal írja felül, ami annyi ideig tart, mint a teljes kötet egyszeri megírása."
+
+#: src/dialogs/erase.cpp
+msgid "Quick Erase"
+msgstr "Gyors letörlés"
+
+#: src/dialogs/erase.cpp
+msgid "Zero Out Data"
+msgstr "Adatok nullázása"
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+msgid "Done"
+msgstr "Kész"
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Step {step} of {count}"
+msgstr "{step}. lépés / {count}"
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Stopping “{step}”…"
+msgstr "„{step}” leállítása…"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "“{name}” was erased."
+msgstr "„{name}” letörölve."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "“{name}” was erased only in part and has no usable volume now. Erase it again to use it."
+msgstr "„{name}” csak részben lett letörölve, és jelenleg nincs használható kötete. A használathoz törölje le újra."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "“{name}” was not erased; nothing stored on it was changed."
+msgstr "„{name}” nem lett letörölve; a rajta tárolt adatok változatlanok maradtak."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” was stopped before it finished."
+msgstr "„{step}” a befejezés előtt le lett állítva."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” was cancelled."
+msgstr "„{step}” megszakítva."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” failed."
+msgstr "„{step}” sikertelen."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” failed: {message}"
+msgstr "„{step}” sikertelen: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "Hide Details"
+msgstr "Részletek elrejtése"
+
+#: src/dialogs/firstaid.cpp
+msgid "Show Details"
+msgstr "Részletek megjelenítése"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Checking {format} volumes needs {tool}, which is not installed."
+msgstr "A(z) {format} kötetek ellenőrzéséhez a(z) {tool} szükséges, amely nincs telepítve."
+
+#: src/dialogs/firstaid.cpp src/dialogs/identity_guard.cpp
+#, python-brace-format
+msgid "“{name}” is no longer there."
+msgstr "„{name}” már nem érhető el."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks every volume on the disk for errors and repairs the ones it finds. Mounted volumes are unmounted while they are checked and mounted again afterwards."
+msgstr "Az Elsősegély a lemezen található összes kötetet ellenőrzi hibák után kutatva, és kijavítja a találtakat. A csatolt köteteket az ellenőrzés idejére leválasztja, majd utána újra csatolja."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks every volume on the disk for errors and repairs the ones it finds."
+msgstr "Az Elsősegély a lemezen található összes kötetet ellenőrzi hibák után kutatva, és kijavítja a találtakat."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks the volume for errors and repairs the ones it finds. The volume is unmounted while it is checked, so its files can’t be used until it’s done."
+msgstr "Az Elsősegély ellenőrzi a kötetet hibák után kutatva, és kijavítja a találtakat. A kötet az ellenőrzés idejére le van választva, így a fájljai a művelet végéig nem használhatók."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks the volume for errors and repairs the ones it finds."
+msgstr "Az Elsősegély ellenőrzi a kötetet hibák után kutatva, és kijavítja a találtakat."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Run First Aid on “{name}”?"
+msgstr "Futtatja az Elsősegélyt a(z) „{name}” elemen?"
+
+#: src/dialogs/firstaid.cpp
+msgid "Run"
+msgstr "Futtatás"
+
+#: src/dialogs/firstaid.cpp
+msgid "There are no volumes to check."
+msgstr "Nincs ellenőrizhető kötet."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Checking “{name}”…"
+msgstr "„{name}” ellenőrzése…"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is no longer there. Skipped."
+msgstr "„{name}” már nem érhető el. Kihagyva."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is locked. Unlock it to check it. Skipped."
+msgstr "„{name}” zárolva van. Az ellenőrzéshez oldja fel. Kihagyva."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” holds no file system First Aid can check. Skipped."
+msgstr "„{name}” nem tartalmaz az Elsősegély által ellenőrizhető fájlrendszert. Kihagyva."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Checking “{name}” ({device}, {format})."
+msgstr "„{name}” ellenőrzése ({device}, {format})."
+
+#: src/dialogs/firstaid.cpp
+msgid "unknown format"
+msgstr "ismeretlen formátum"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "UDisks2 could not tell whether {format} volumes can be checked. Try again later."
+msgstr "Az UDisks2 nem tudta megállapítani, hogy a(z) {format} kötetek ellenőrizhetők-e. Próbálja újra később."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "{format} volumes can’t be checked: {tool} is not installed."
+msgstr "A(z) {format} kötetek nem ellenőrizhetők: a(z) {tool} nincs telepítve."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Unmounting “{name}”."
+msgstr "„{name}” leválasztása."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is in use and can’t be unmounted. Close the files and quit the programs using it, then run First Aid again."
+msgstr "„{name}” használatban van, ezért nem választható le. Zárja be a fájlokat, lépjen ki az azt használó programokból, majd futtassa újra az Elsősegélyt."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is in use by {programs} and can’t be unmounted. Close their files on it or quit them, then run First Aid again."
+msgstr "„{name}” használatban van ({programs}), ezért nem választható le. Zárja be a rajta lévő fájljait vagy lépjen ki belőlük, majd futtassa újra az Elsősegélyt."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” could not be unmounted: {message}"
+msgstr "„{name}” nem választható le: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "Checking the file system."
+msgstr "A fájlrendszer ellenőrzése."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "The check failed: {message}"
+msgstr "Az ellenőrzés sikertelen: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system appears to be OK."
+msgstr "A fájlrendszer rendben lévőnek tűnik."
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system has errors."
+msgstr "A fájlrendszer hibákat tartalmaz."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "UDisks2 could not tell whether {format} volumes can be repaired."
+msgstr "Az UDisks2 nem tudta megállapítani, hogy a(z) {format} kötetek javíthatók-e."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "{format} volumes can’t be repaired: {tool} is not installed."
+msgstr "A(z) {format} kötetek nem javíthatók: a(z) {tool} nincs telepítve."
+
+#: src/dialogs/firstaid.cpp
+msgid "Repairing the file system."
+msgstr "A fájlrendszer javítása."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Repairing “{name}”…"
+msgstr "„{name}” javítása…"
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system was repaired."
+msgstr "A fájlrendszer javítva lett."
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system could not be repaired."
+msgstr "A fájlrendszer nem volt javítható."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "The repair failed: {message}"
+msgstr "A javítás sikertelen: {message}"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Mounting “{name}” again."
+msgstr "„{name}” újbóli csatolása."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” could not be mounted again: {message}"
+msgstr "„{name}” nem csatolható újra: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid was cancelled."
+msgstr "Az Elsősegély megszakítva."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid found errors it could not repair. Back up the data you can and erase the volume."
+msgstr "Az Elsősegély olyan hibákat talált, amelyeket nem tudott kijavítani. Mentse le az elérhető adatokat, majd törölje le a kötetet."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid process has failed."
+msgstr "Az Elsősegély folyamata sikertelen volt."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid process has completed."
+msgstr "Az Elsősegély folyamata befejeződött."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "{n} volume was skipped."
+msgid_plural "{n} volumes were skipped."
+msgstr[0] "{n} kötet kihagyva."
+msgstr[1] "{n} kötet kihagyva."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid"
+msgstr "Elsősegély"
+
+#: src/dialogs/identity_guard.cpp
+msgid "It was removed or replaced by another disk, so nothing more is done to it."
+msgstr "Eltávolították vagy másik lemezzel helyettesítették, így további művelet nem történik rajta."
+
+#: src/dialogs/info.cpp
+msgid "S.M.A.R.T. Details…"
+msgstr "S.M.A.R.T. részletek…"
+
+#: src/dialogs/mount.cpp
+msgid " and "
+msgstr " és "
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be mounted."
+msgstr "„{name}” nem csatolható."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be unmounted."
+msgstr "„{name}” nem választható le."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be locked."
+msgstr "„{name}” nem zárolható."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be ejected."
+msgstr "„{name}” nem adható ki."
+
+#: src/dialogs/mount.cpp
+msgid "A program is still using a file on it. Close the files and quit the programs using it, then try again."
+msgstr "Egy program még használ rajta egy fájlt. Zárja be a fájlokat és lépjen ki a használó programokból, majd próbálja újra."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "It is in use by {programs}. Close their files on it or quit them, then try again."
+msgstr "Használatban van ({programs}). Zárja be a rajta lévő fájljait vagy lépjen ki belőlük, majd próbálja újra."
+
+#: src/dialogs/mount.cpp
+msgid "Another operation on this disk is still running."
+msgstr "Ezen a lemezen még fut egy másik művelet."
+
+#: src/dialogs/newimage.cpp
+msgid "New Blank Image"
+msgstr "Új üres lemezkép"
+
+#: src/dialogs/newimage.cpp
+msgid "Save As"
+msgstr "Mentés másként"
+
+#: src/dialogs/newimage.cpp
+msgid "Where"
+msgstr "Hely"
+
+#: src/dialogs/newimage.cpp
+msgid "Choose…"
+msgstr "Kiválasztás…"
+
+#: src/dialogs/newimage.cpp src/dialogs/partition.cpp
+#: src/dialogs/volume_actions.cpp src/udisks/properties.cpp
+msgid "Size"
+msgstr "Méret"
+
+#: src/dialogs/newimage.cpp src/udisks/properties.cpp
+msgid "None"
+msgstr "Nincs"
+
+#: src/dialogs/newimage.cpp src/udisks/properties.cpp
+msgid "Encryption"
+msgstr "Titkosítás"
+
+#: src/dialogs/newimage.cpp
+msgid "Encrypted with a Password"
+msgstr "Jelszóval titkosított"
+
+#: src/dialogs/newimage.cpp
+msgid "Password"
+msgstr "Jelszó"
+
+#: src/dialogs/newimage.cpp
+msgid "Create"
+msgstr "Létrehozás"
+
+#: src/dialogs/newimage.cpp
+msgid "Type a name for the image file."
+msgstr "Adjon meg egy nevet a lemezképfájlnak."
+
+#: src/dialogs/newimage.cpp
+msgid "The folder is no longer there."
+msgstr "A mappa már nem létezik."
+
+#: src/dialogs/newimage.cpp
+#, python-brace-format
+msgid "A file named “{name}” already exists in this folder."
+msgstr "Már létezik „{name}” nevű fájl ebben a mappában."
+
+#: src/dialogs/newimage.cpp
+msgid "Type a size, such as 100 MB."
+msgstr "Adjon meg egy méretet, például 100 MB."
+
+#: src/dialogs/newimage.cpp
+#, python-brace-format
+msgid "A {format} image needs at least {size}."
+msgstr "Egy {format} lemezképhez legalább {size} szükséges."
+
+#: src/dialogs/newimage.cpp
+msgid "Type a password for the image."
+msgstr "Adjon meg egy jelszót a lemezképhez."
+
+#: src/dialogs/newimage.cpp
+msgid "The passwords do not match."
+msgstr "A jelszavak nem egyeznek."
+
+#: src/dialogs/newimage.cpp
+msgid "Creating the file…"
+msgstr "Fájl létrehozása…"
+
+#: src/dialogs/newimage.cpp
+msgid "Attaching the image…"
+msgstr "Lemezkép csatolása…"
+
+#: src/dialogs/newimage.cpp
+msgid "Creating the partition map…"
+msgstr "Partíciós tábla létrehozása…"
+
+#: src/dialogs/newimage.cpp
+msgid "Formatting…"
+msgstr "Formázás…"
+
+#: src/dialogs/newimage.cpp
+msgid "Mounting…"
+msgstr "Csatolás…"
+
+#: src/dialogs/partition.cpp src/dialogs/volume_actions.cpp
+msgid "Add Partition"
+msgstr "Partíció hozzáadása"
+
+#: src/dialogs/partition.cpp
+msgid "Delete Partition"
+msgstr "Partíció törlése"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Partition “{name}”"
+msgstr "„{name}” particionálása"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” ({size}) has no partition map. Click + to add partitions; Apply creates a GUID Partition Map for them, erasing what is on the disk."
+msgstr "„{name}” ({size}) nem rendelkezik partíciós táblával. Kattintson a + gombra partíciók hozzáadásához; az Alkalmazás létrehoz egy GUID partíciós táblát számukra, letörölve a lemezen lévő adatokat."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "{scheme}, {size}. Click + to add a partition, drag the handles on the rim to resize. Nothing changes until you click Apply."
+msgstr "{scheme}, {size}. Kattintson a + gombra partíció hozzáadásához, húzza a szélen lévő fogantyúkat az átméretezéshez. Semmi nem változik, amíg az Alkalmazás gombra nem kattint."
+
+#: src/dialogs/partition.cpp
+msgid "Revert"
+msgstr "Visszavonás"
+
+#: src/dialogs/partition.cpp
+msgid "Apply"
+msgstr "Alkalmazás"
+
+#: src/dialogs/partition.cpp
+msgid "Free Space"
+msgstr "Szabad hely"
+
+#: src/dialogs/partition.cpp src/views/detailcontent.cpp
+msgid "Unformatted"
+msgstr "Formázatlan"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Between {minimum} and {maximum}."
+msgstr "{minimum} és {maximum} között."
+
+#: src/dialogs/partition.cpp
+msgid "How far the filesystem can shrink is only known when it is applied; a shrink runs before anything is deleted."
+msgstr "Hogy a fájlrendszer mennyire zsugorítható, csak az alkalmazáskor derül ki; a zsugorítás bármilyen törlés előtt lefut."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Changing the format erases everything on “{name}”."
+msgstr "A formátum megváltoztatása mindent letöröl a(z) „{name}” kötetről."
+
+#: src/dialogs/partition.cpp
+msgid "Click + to add a partition in this free space."
+msgstr "Kattintson a + gombra partíció hozzáadásához ebbe a szabad helybe."
+
+#: src/dialogs/partition.cpp src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "{format} can't be made: {reason}"
+msgstr "{format} nem hozható létre: {reason}"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "These steps will be taken on “{name}”, in this order:"
+msgstr "A következő lépések lesznek végrehajtva a(z) „{name}” elemen, ebben a sorrendben:"
+
+#: src/dialogs/partition.cpp
+msgid "Deleted and erased volumes lose everything stored on them. Resizing can take a while; keep the disk connected until it is done."
+msgstr "A törölt és letörölt kötetekről minden rajtuk tárolt adat elvész. Az átméretezés eltarthat egy ideig; tartsa csatlakoztatva a lemezt a befejezésig."
+
+#: src/dialogs/partition.cpp
+msgid "Resizing can take a while; keep the disk connected until it is done."
+msgstr "Az átméretezés eltarthat egy ideig; tartsa csatlakoztatva a lemezt a befejezésig."
+
+#: src/dialogs/partition.cpp
+msgid "Back"
+msgstr "Vissza"
+
+#: src/dialogs/partition.cpp src/udisks/properties.cpp
+#: src/views/detailcontent.cpp
+msgid "Partition"
+msgstr "Partíció"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” was partitioned."
+msgstr "„{name}” particionálva."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Nothing was changed on “{name}”."
+msgstr "Semmi nem változott a(z) „{name}” elemen."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” was partitioned only in part: “{step}” may have changed it before it failed."
+msgstr "„{name}” csak részben lett particionálva: a(z) „{step}” módosíthatta a hiba előtt."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” was partitioned only in part: the first {count} steps were taken."
+msgstr "„{name}” csak részben lett particionálva: az első {count} lépés végre lett hajtva."
+
+#: src/dialogs/partition_plan.cpp
+msgid "Encrypted volumes can't be resized here."
+msgstr "A titkosított kötetek itt nem méretezhetők át."
+
+#: src/dialogs/partition_plan.cpp
+msgid "The partition has no filesystem that can be resized."
+msgstr "A partíciónak nincs átméretezhető fájlrendszere."
+
+#: src/dialogs/partition_plan.cpp
+msgid "Checking whether the filesystem can be resized…"
+msgstr "Fájlrendszer átméretezhetőségének ellenőrzése…"
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Resizing {format} needs {tool}, which is not installed."
+msgstr "A(z) {format} átméretezéséhez a(z) {tool} szükséges, amely nincs telepítve."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "{format} can't be resized."
+msgstr "{format} nem méretezhető át."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Unmount “{name}” to shrink it."
+msgstr "Válassza le a(z) „{name}” kötetet a zsugorításhoz."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Unmount “{name}” to grow it."
+msgstr "Válassza le a(z) „{name}” kötetet a növeléshez."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Mount “{name}” to shrink it."
+msgstr "Csatolja a(z) „{name}” kötetet a zsugorításhoz."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Mount “{name}” to grow it."
+msgstr "Csatolja a(z) „{name}” kötetet a növeléshez."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "{format} can't shrink."
+msgstr "{format} nem zsugorítható."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "{format} can't grow."
+msgstr "{format} nem növelhető."
+
+#: src/dialogs/partition_plan.cpp src/dialogs/volume_actions.cpp
+msgid "The partition map holds no more partitions."
+msgstr "A partíciós táblában nem fér el több partíció."
+
+#: src/dialogs/partition_plan.cpp
+msgid "Extended partitions and the partitions inside them can't be changed here."
+msgstr "A kiterjesztett partíciók és a bennük lévő partíciók itt nem módosíthatók."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "“{name}” is too small for {format}, which needs at least {size}."
+msgstr "„{name}” túl kicsi a(z) {format} formátumhoz, amelyhez legalább {size} szükséges."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "“{name}” can't be resized."
+msgstr "„{name}” nem méretezhető át."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "“{name}” can't be smaller than {size}."
+msgstr "„{name}” nem lehet kisebb, mint {size}."
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Unmount “{name}”"
+msgstr "„{name}” leválasztása"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Lock “{name}”"
+msgstr "„{name}” zárolása"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Delete “{name}”"
+msgstr "„{name}” törlése"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Shrink the filesystem of “{name}” to {size}"
+msgstr "„{name}” fájlrendszerének zsugorítása {size} méretre"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Resize “{name}” to {size}"
+msgstr "„{name}” átméretezése {size} méretre"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Grow the filesystem of “{name}” to fill its partition"
+msgstr "„{name}” fájlrendszerének növelése a partíció kitöltéséhez"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Create a {scheme} on “{name}”"
+msgstr "{scheme} létrehozása a(z) „{name}” elemen"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Erase “{name}” as encrypted {format}"
+msgstr "„{name}” letörlése titkosított {format} formátumban"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Erase “{name}” as {format}"
+msgstr "„{name}” letörlése {format} formátumban"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Create “{name}”, encrypted {format}, {size}"
+msgstr "„{name}” létrehozása, titkosított {format}, {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Create “{name}”, {format}, {size}"
+msgstr "„{name}” létrehozása, {format}, {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Rename “{name}” to “{label}”"
+msgstr "„{name}” átnevezése erre: „{label}”"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Unmounting “{name}”…"
+msgstr "„{name}” leválasztása…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Locking “{name}”…"
+msgstr "„{name}” zárolása…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Deleting “{name}”…"
+msgstr "„{name}” törlése…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Resizing the filesystem of “{name}”…"
+msgstr "„{name}” fájlrendszerének átméretezése…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Resizing “{name}”…"
+msgstr "„{name}” átméretezése…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Creating the partition map on “{name}”…"
+msgstr "Partíciós tábla létrehozása a(z) „{name}” elemen…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Erasing “{name}”…"
+msgstr "„{name}” letörlése…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Creating “{name}”…"
+msgstr "„{name}” létrehozása…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Renaming “{name}”…"
+msgstr "„{name}” átnevezése…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "“{name}” is no longer the one the changes were made for."
+msgstr "„{name}” már nem ugyanaz az eszköz, amelyre a módosítások készültek."
+
+#: src/dialogs/plan_runner.cpp src/images/transfer.cpp
+msgid "The disk was removed or replaced by another."
+msgstr "A lemezt eltávolították vagy másikkal helyettesítették."
+
+#: src/dialogs/rename.cpp
+msgid "Rename Volume"
+msgstr "Kötet átnevezése"
+
+#: src/dialogs/rename.cpp
+msgid "Rename"
+msgstr "Átnevezés"
+
+#: src/dialogs/rename.cpp
+#, python-brace-format
+msgid "{format} names have up to {n} characters and are kept in capitals."
+msgstr "A(z) {format} nevek legfeljebb {n} karakter hosszúak lehetnek, és nagybetűvel szerepelnek."
+
+#: src/dialogs/rename.cpp
+#, python-brace-format
+msgid "{format} names have up to {n} characters."
+msgstr "A(z) {format} nevek legfeljebb {n} karakter hosszúak lehetnek."
+
+#: src/dialogs/rename.cpp
+msgid "The volume could not be renamed."
+msgstr "A kötetet nem sikerült átnevezni."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Restore “{name}”"
+msgstr "„{name}” visszaállítása"
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Choose a volume, disk or disk image to copy onto “{name}”. Everything on “{name}” is erased and replaced with the copy."
+msgstr "Válasszon egy kötetet, lemezt vagy lemezképet, amelyet a(z) „{name}” elemre másol. A(z) „{name}” minden tartalma törlődik és a másolattal lesz felülírva."
+
+#: src/dialogs/restore.cpp
+msgid "Restore From"
+msgstr "Visszaállítás forrása"
+
+#: src/dialogs/restore.cpp
+msgid "Image…"
+msgstr "Lemezkép…"
+
+#: src/dialogs/restore.cpp
+msgid "Restore"
+msgstr "Visszaállítás"
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "{name} ({device}, {size})"
+msgstr "{name} ({device}, {size})"
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "“{name}” is no longer there. Choose another source."
+msgstr "„{name}” már nem érhető el. Válasszon másik forrást."
+
+#: src/dialogs/restore.cpp
+msgid "Choose a disk image, or attach a disk to restore from."
+msgstr "Válasszon egy lemezképet, vagy csatlakoztasson egy lemezt a visszaállításhoz."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Everything on “{target}” is replaced with the contents of “{source}”. This cannot be undone."
+msgstr "A(z) „{target}” teljes tartalma lecserélődik a(z) „{source}” tartalmára. Ez nem vonható vissza."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "“{source}” is unmounted before it is read, and stays so afterwards."
+msgstr "„{source}” olvasás előtt leválasztásra kerül, és utána is úgy marad."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Erase “{target}”?"
+msgstr "Letörli a(z) „{target}” elemet?"
+
+#: src/dialogs/restore.cpp
+msgid "Erase and Restore"
+msgstr "Letörlés és visszaállítás"
+
+#: src/dialogs/restore.cpp
+msgid "The restore could not start."
+msgstr "A visszaállítás nem indítható el."
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "S.M.A.R.T."
+msgstr "S.M.A.R.T."
+
+#: src/dialogs/smart.cpp
+#, python-brace-format
+msgid "The attributes could not be read: {message}"
+msgstr "Az attribútumok nem olvashatók: {message}"
+
+#: src/dialogs/smart.cpp
+#, python-brace-format
+msgid "The self-test could not be started: {message}"
+msgstr "Az önteszt nem indítható el: {message}"
+
+#: src/dialogs/smart.cpp
+msgid "Status"
+msgstr "Állapot"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Temperature"
+msgstr "Hőmérséklet"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Powered On"
+msgstr "Üzemidő"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Bad Sectors"
+msgstr "Hibás szektorok"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Critical Warnings"
+msgstr "Kritikus figyelmeztetések"
+
+#: src/dialogs/smart.cpp
+msgid "Self-Test"
+msgstr "Önteszt"
+
+#: src/dialogs/smart.cpp
+msgid "Last Read"
+msgstr "Utolsó olvasás"
+
+#: src/dialogs/smart.cpp
+msgid "Attributes"
+msgstr "Attribútumok"
+
+#: src/dialogs/smart.cpp
+#, python-brace-format
+msgid "Failing: {value}"
+msgstr "Hibás: {value}"
+
+#: src/dialogs/smart.cpp
+msgid "Health"
+msgstr "Egészség"
+
+#: src/dialogs/smart.cpp
+msgid "Run Self-Test"
+msgstr "Önteszt futtatása"
+
+#: src/dialogs/unlock.cpp
+msgid "Unlock Volume"
+msgstr "Kötet feloldása"
+
+#: src/dialogs/unlock.cpp
+#, python-brace-format
+msgid "Enter the passphrase to unlock “{name}”."
+msgstr "Adja meg a jelmondatot a(z) „{name}” feloldásához."
+
+#: src/dialogs/unlock.cpp
+msgid "Unlock"
+msgstr "Feloldás"
+
+#: src/dialogs/unlock.cpp
+msgid "The passphrase is incorrect."
+msgstr "A jelmondat helytelen."
+
+#: src/dialogs/unlock.cpp
+msgid "The volume could not be unlocked."
+msgstr "A kötetet nem sikerült feloldani."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Up to {size} of free space, from {offset} into the disk."
+msgstr "Legfeljebb {size} szabad hely, {offset} eltolástól a lemezen."
+
+#: src/dialogs/volume_actions.cpp
+msgid "Add"
+msgstr "Hozzáadás"
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "{format} needs at least {size}."
+msgstr "{format} legalább {size} helyet igényel."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Added “{name}”."
+msgstr "„{name}” hozzáadva."
+
+#: src/dialogs/volume_actions.cpp
+msgid "The partition could not be added."
+msgstr "A partíció nem adható hozzá."
+
+#: src/dialogs/volume_actions.cpp
+msgid "Everything stored on the partition is deleted. This can't be undone."
+msgstr "A partíción tárolt minden adat törlődik. Ez nem vonható vissza."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "“{name}”"
+msgstr "„{name}”"
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "The partitions in it, {names}, and everything stored on them are deleted. This can't be undone."
+msgstr "A benne lévő partíciók ({names}) és minden rajtuk tárolt adat törlődik. Ez nem vonható vissza."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Delete “{name}”?"
+msgstr "Törli a(z) „{name}” partíciót?"
+
+#: src/dialogs/volume_actions.cpp
+msgid "Delete"
+msgstr "Törlés"
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Deleted “{name}”."
+msgstr "„{name}” törölve."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "“{name}” could not be deleted."
+msgstr "„{name}” nem törölhető."
+
+#: src/dialogs/volume_format.cpp
+msgid "FAT32 (MS-DOS)"
+msgstr "FAT32 (MS-DOS)"
+
+#: src/dialogs/volume_format.cpp src/udisks/describe.cpp
+#: src/udisks/properties.cpp
+msgid "Swap"
+msgstr "Cserehely"
+
+#: src/dialogs/volume_format.cpp
+msgid "The name can't contain control characters."
+msgstr "A név nem tartalmazhat vezérlőkaraktereket."
+
+#: src/dialogs/volume_format.cpp
+msgid "FAT32 names can only use unaccented letters, digits and simple punctuation."
+msgstr "A FAT32 nevek csak ékezet nélküli betűket, számjegyeket és egyszerű írásjeleket tartalmazhatnak."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "FAT32 names can't contain “{character}”."
+msgstr "A FAT32 nevek nem tartalmazhatják a(z) „{character}” karaktert."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "{format} names can have at most {count} characters."
+msgstr "A(z) {format} nevek legfeljebb {count} karaktert tartalmazhatnak."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "{format} names can have at most {count} bytes."
+msgstr "A(z) {format} nevek legfeljebb {count} bájtot tartalmazhatnak."
+
+#: src/dialogs/volume_format.cpp
+msgid "Checking for its tools…"
+msgstr "Eszközök ellenőrzése…"
+
+#: src/dialogs/volume_format.cpp
+msgid "Its tools are not installed."
+msgstr "A szükséges eszközök nincsenek telepítve."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "Needs {tool}, which is not installed."
+msgstr "Szükséges: {tool}, amely nincs telepítve."
+
+#: src/images/copy.cpp
+#, python-brace-format
+msgid "The source could not be read: {reason}"
+msgstr "A forrás nem olvasható: {reason}"
+
+#: src/images/copy.cpp
+msgid "The destination is too small."
+msgstr "A célhely túl kicsi."
+
+#: src/images/copy.cpp
+#, python-brace-format
+msgid "The destination could not be written: {reason}"
+msgstr "A célhely nem írható: {reason}"
+
+#: src/images/copy.cpp
+msgid "The source ended before all of it was read."
+msgstr "A forrás véget ért, mielőtt a teljes tartalma beolvasásra került volna."
+
+#: src/images/copy.cpp
+#, python-brace-format
+msgid "The data could not be saved on the destination: {reason}"
+msgstr "Az adatok nem menthetők a célhelyre: {reason}"
+
+#: src/images/imagefile.cpp
+msgid "There is not enough free space for an image of that size."
+msgstr "Nincs elég szabad hely egy ekkora lemezképhez."
+
+#: src/images/imagefile.cpp
+msgid "A file with that name already exists."
+msgstr "Már létezik ilyen nevű fájl."
+
+#: src/images/imagefile.cpp
+#, python-brace-format
+msgid "The file could not be created: {reason}"
+msgstr "A fájl nem hozható létre: {reason}"
+
+#: src/images/imagefile.cpp
+msgid "The file is too large for the disk it is on."
+msgstr "A fájl túl nagy ahhoz a lemezhez, amelyen található."
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "{copied} of {total}"
+msgstr "{copied} / {total}"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "{size}/s"
+msgstr "{size}/s"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "About {n} second left"
+msgid_plural "About {n} seconds left"
+msgstr[0] "Körülbelül {n} másodperc van hátra"
+msgstr[1] "Körülbelül {n} másodperc van hátra"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "About {n} minute left"
+msgid_plural "About {n} minutes left"
+msgstr[0] "Körülbelül {n} perc van hátra"
+msgstr[1] "Körülbelül {n} perc van hátra"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "About {n} hour left"
+msgid_plural "About {n} hours left"
+msgstr[0] "Körülbelül {n} óra van hátra"
+msgstr[1] "Körülbelül {n} óra van hátra"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "{amount} ({rate})"
+msgstr "{amount} ({rate})"
+
+#: src/images/transfer.cpp
+msgid "The destination is no longer there."
+msgstr "A célhely már nem érhető el."
+
+#: src/images/transfer.cpp
+msgid "A volume cannot be restored from itself."
+msgstr "Egy kötet nem állítható vissza saját magáról."
+
+#: src/images/transfer.cpp
+msgid "The source and the destination overlap: one lies inside the other."
+msgstr "A forrás és a célhely átfedésben van: egyik a másikon belül helyezkedik el."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The file is compressed ({format}). Decompress it first."
+msgstr "A fájl tömörített ({format}). Először csomagolja ki."
+
+#: src/images/transfer.cpp
+msgid "A disk image cannot be restored onto itself."
+msgstr "Egy lemezkép nem állítható vissza saját magára."
+
+#: src/images/transfer.cpp
+msgid "The disk image is attached and mounted. Eject it first."
+msgstr "A lemezkép csatlakoztatva és csatolva van. Először adja ki."
+
+#: src/images/transfer.cpp
+msgid "The source could not be read."
+msgstr "A forrás nem olvasható."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The source ({source}) is larger than the destination ({destination})."
+msgstr "A forrás ({source}) nagyobb, mint a célhely ({destination})."
+
+#: src/images/transfer.cpp
+msgid "The source is empty."
+msgstr "A forrás üres."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The source could not be opened: {reason}"
+msgstr "A forrás nem nyitható meg: {reason}"
+
+#: src/images/transfer.cpp
+msgid "The source could not be opened."
+msgstr "A forrás nem nyitható meg."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The destination could not be opened: {reason}"
+msgstr "A célhely nem nyitható meg: {reason}"
+
+#: src/images/transfer.cpp
+msgid "The destination could not be opened."
+msgstr "A célhely nem nyitható meg."
+
+#: src/udisks/describe.cpp
+msgid "GUID Partition Map"
+msgstr "GUID partíciós tábla"
+
+#: src/udisks/describe.cpp
+msgid "Master Boot Record"
+msgstr "Master Boot Record"
+
+#. TRANSLATORS: a disk without a model name, such as "16 GB Disk".
+#: src/udisks/describe.cpp
+#, python-brace-format
+msgid "{size} Disk"
+msgstr "{size} lemez"
+
+#: src/udisks/describe.cpp src/udisks/properties.cpp
+#: src/views/detailcontent.cpp
+msgid "Extended Partition"
+msgstr "Kiterjesztett partíció"
+
+#. TRANSLATORS: a volume without a label, named by its size, such as "16 GB Volume".
+#: src/udisks/describe.cpp
+#, python-brace-format
+msgid "{size} Encrypted Volume"
+msgstr "{size} titkosított kötet"
+
+#: src/udisks/describe.cpp
+#, python-brace-format
+msgid "{size} Volume"
+msgstr "{size} kötet"
+
+#: src/udisks/describe.cpp src/udisks/properties.cpp
+msgid "SD Card"
+msgstr "SD-kártya"
+
+#: src/udisks/describe.cpp src/udisks/properties.cpp
+#: src/views/detailcontent.cpp
+msgid "Disk Image"
+msgstr "Lemezkép"
+
+#: src/udisks/guard.cpp
+msgid "The device is no longer available."
+msgstr "Az eszköz már nem érhető el."
+
+#: src/udisks/guard.cpp
+msgid "The disks of the running system could not be found."
+msgstr "A futó rendszer lemezei nem találhatók."
+
+#: src/udisks/guard.cpp
+msgid "The volume holds the running system."
+msgstr "A kötet a futó rendszert tartalmazza."
+
+#: src/udisks/guard.cpp
+msgid "The disk holds the running system."
+msgstr "A lemez a futó rendszert tartalmazza."
+
+#: src/udisks/operations.cpp
+msgid "Another operation on this disk is in progress."
+msgstr "Ezen a lemezen már folyamatban van egy másik művelet."
+
+#: src/udisks/operations.cpp
+msgid "The disk is no longer available."
+msgstr "A lemez már nem érhető el."
+
+#: src/udisks/operations.cpp
+msgid "The disk cannot be ejected."
+msgstr "A lemez nem adható ki."
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{n} byte"
+msgid_plural "{n} bytes"
+msgstr[0] "{n} bájt"
+msgstr[1] "{n} bájt"
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{size} ({bytes})"
+msgstr "{size} ({bytes})"
+
+#: src/udisks/properties.cpp
+msgid "EFI System"
+msgstr "EFI rendszer"
+
+#: src/udisks/properties.cpp
+msgid "BIOS Boot"
+msgstr "BIOS rendszerindító"
+
+#: src/udisks/properties.cpp
+msgid "Linux Filesystem"
+msgstr "Linux fájlrendszer"
+
+#: src/udisks/properties.cpp
+msgid "Linux Root (x86-64)"
+msgstr "Linux gyökér (x86-64)"
+
+#: src/udisks/properties.cpp
+msgid "Linux Root (ARM64)"
+msgstr "Linux gyökér (ARM64)"
+
+#: src/udisks/properties.cpp
+msgid "Linux Home"
+msgstr "Linux saját (Home)"
+
+#: src/udisks/properties.cpp
+msgid "Linux Extended Boot"
+msgstr "Linux kiterjesztett rendszerindító"
+
+#: src/udisks/properties.cpp
+msgid "Linux Swap"
+msgstr "Linux cserehely"
+
+#: src/udisks/properties.cpp
+msgid "Linux LVM"
+msgstr "Linux LVM"
+
+#: src/udisks/properties.cpp
+msgid "Linux RAID"
+msgstr "Linux RAID"
+
+#: src/udisks/properties.cpp
+msgid "Linux LUKS"
+msgstr "Linux LUKS"
+
+#: src/udisks/properties.cpp
+msgid "Microsoft Basic Data"
+msgstr "Microsoft alapadat"
+
+#: src/udisks/properties.cpp
+msgid "Microsoft Reserved"
+msgstr "Microsoft fenntartott"
+
+#: src/udisks/properties.cpp
+msgid "Windows Recovery"
+msgstr "Windows helyreállítási"
+
+#: src/udisks/properties.cpp
+msgid "Apple HFS+"
+msgstr "Apple HFS+"
+
+#: src/udisks/properties.cpp
+msgid "Apple APFS"
+msgstr "Apple APFS"
+
+#: src/udisks/properties.cpp
+msgid "FAT12"
+msgstr "FAT12"
+
+#: src/udisks/properties.cpp
+msgid "FAT16"
+msgstr "FAT16"
+
+#: src/udisks/properties.cpp
+msgid "Extended"
+msgstr "Kiterjesztett"
+
+#: src/udisks/properties.cpp
+msgid "NTFS or exFAT"
+msgstr "NTFS vagy exFAT"
+
+#: src/udisks/properties.cpp
+msgid "FAT32"
+msgstr "FAT32"
+
+#: src/udisks/properties.cpp
+msgid "FAT32 (LBA)"
+msgstr "FAT32 (LBA)"
+
+#: src/udisks/properties.cpp
+msgid "FAT16 (LBA)"
+msgstr "FAT16 (LBA)"
+
+#: src/udisks/properties.cpp
+msgid "Extended (LBA)"
+msgstr "Kiterjesztett (LBA)"
+
+#: src/udisks/properties.cpp
+msgid "Linux"
+msgstr "Linux"
+
+#: src/udisks/properties.cpp
+msgid "Linux Extended"
+msgstr "Linux kiterjesztett"
+
+#: src/udisks/properties.cpp
+msgid "Non-Filesystem Data"
+msgstr "Nem fájlrendszer-adat"
+
+#: src/udisks/properties.cpp
+msgid "GPT Protective"
+msgstr "GPT-védelmi"
+
+#: src/udisks/properties.cpp
+msgid "Bootable"
+msgstr "Rendszerindító"
+
+#: src/udisks/properties.cpp
+msgctxt "partition flag"
+msgid "Required"
+msgstr "Szükséges"
+
+#: src/udisks/properties.cpp
+msgid "Ignored by Firmware"
+msgstr "A firmware figyelmen kívül hagyja"
+
+#: src/udisks/properties.cpp
+msgid "Legacy BIOS Bootable"
+msgstr "Hagyományos BIOS rendszerindító"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Read Only"
+msgstr "Csak olvasható"
+
+#: src/udisks/properties.cpp
+msgid "Hidden"
+msgstr "Rejtett"
+
+#: src/udisks/properties.cpp
+msgid "No Automount"
+msgstr "Nincs automatikus csatolás"
+
+#: src/udisks/properties.cpp
+msgid "Acoustic Management Enabled"
+msgstr "Akusztikus vezérlés engedélyezve"
+
+#: src/udisks/properties.cpp
+msgid "Acoustic Management Supported"
+msgstr "Akusztikus vezérlés támogatott"
+
+#: src/udisks/properties.cpp
+msgid "Acoustic Management Recommended Value"
+msgstr "Akusztikus vezérlés ajánlott értéke"
+
+#: src/udisks/properties.cpp
+msgid "Active"
+msgstr "Aktív"
+
+#: src/udisks/properties.cpp
+msgid "Power Management (APM) Enabled"
+msgstr "Energiagazdálkodás (APM) engedélyezve"
+
+#: src/udisks/properties.cpp
+msgid "Power Management (APM) Supported"
+msgstr "Energiagazdálkodás (APM) támogatott"
+
+#: src/udisks/properties.cpp
+msgid "Detaches When Unused"
+msgstr "Leválasztás használaton kívül"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Image File"
+msgstr "Lemezképfájl"
+
+#: src/udisks/properties.cpp
+msgid "Can Power Off"
+msgstr "Kikapcsolható"
+
+#: src/udisks/properties.cpp
+msgid "Unlocked Configuration"
+msgstr "Feloldott konfiguráció"
+
+#: src/udisks/properties.cpp
+msgid "Unlocked Device"
+msgstr "Feloldott eszköz"
+
+#: src/udisks/properties.cpp
+msgid "Configuration"
+msgstr "Konfiguráció"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Connection"
+msgstr "Csatlakozás"
+
+#: src/udisks/properties.cpp
+msgid "Controller ID"
+msgstr "Vezérlőazonosító"
+
+#: src/udisks/properties.cpp
+msgid "Encrypted Device"
+msgstr "Titkosított eszköz"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Device"
+msgstr "Eszköz"
+
+#: src/udisks/properties.cpp
+msgid "Device Number"
+msgstr "Eszközszám"
+
+#: src/udisks/properties.cpp
+msgid "Drive"
+msgstr "Meghajtó"
+
+#: src/udisks/properties.cpp
+msgid "Ejectable"
+msgstr "Kiadható"
+
+#: src/udisks/properties.cpp
+msgid "FRU GUID"
+msgstr "FRU GUID"
+
+#: src/udisks/properties.cpp
+msgid "Flags"
+msgstr "Jelzők"
+
+#: src/udisks/properties.cpp
+msgid "Mounts Automatically"
+msgstr "Automatikusan csatolódik"
+
+#: src/udisks/properties.cpp
+msgid "Icon"
+msgstr "Ikon"
+
+#: src/udisks/properties.cpp
+msgid "Hidden from Users"
+msgstr "Rejtve a felhasználók elől"
+
+#: src/udisks/properties.cpp
+msgid "Suggested Name"
+msgstr "Javasolt név"
+
+#: src/udisks/properties.cpp
+msgid "Partitionable"
+msgstr "Particionálható"
+
+#: src/udisks/properties.cpp
+msgid "Symbolic Icon"
+msgstr "Szimbolikus ikon"
+
+#: src/udisks/properties.cpp
+msgid "System Device"
+msgstr "Rendszereszköz"
+
+#: src/udisks/properties.cpp
+msgid "Identifier"
+msgstr "Azonosító"
+
+#: src/udisks/properties.cpp
+msgid "Label"
+msgstr "Címke"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "UUID"
+msgstr "UUID"
+
+#: src/udisks/properties.cpp
+msgid "Contents"
+msgstr "Tartalom"
+
+#: src/udisks/properties.cpp
+msgid "Format Version"
+msgstr "Formátumverzió"
+
+#: src/udisks/properties.cpp
+msgid "Logical Partition"
+msgstr "Logikai partíció"
+
+#: src/udisks/properties.cpp
+msgid "RAID Array"
+msgstr "RAID-tömb"
+
+#: src/udisks/properties.cpp
+msgid "RAID Member Of"
+msgstr "RAID-tagja ennek"
+
+#: src/udisks/properties.cpp
+msgid "Media"
+msgstr "Adathordozó"
+
+#: src/udisks/properties.cpp
+msgid "Media Present"
+msgstr "Adathordozó behelyezve"
+
+#: src/udisks/properties.cpp
+msgid "Media Change Detected"
+msgstr "Adathordozó-csere észlelve"
+
+#: src/udisks/properties.cpp
+msgid "Compatible Media"
+msgstr "Kompatibilis adathordozó"
+
+#: src/udisks/properties.cpp
+msgid "Removable Media"
+msgstr "Cserélhető adathordozó"
+
+#: src/udisks/properties.cpp
+msgid "Header Size"
+msgstr "Fejlécméret"
+
+#: src/udisks/properties.cpp
+msgid "Model"
+msgstr "Modell"
+
+#: src/udisks/properties.cpp
+msgid "Mount Points"
+msgstr "Csatolási pontok"
+
+#: src/udisks/properties.cpp
+msgid "NVMe Version"
+msgstr "NVMe-verzió"
+
+#: src/udisks/properties.cpp
+msgid "Number"
+msgstr "Szám"
+
+#: src/udisks/properties.cpp
+msgid "Offset"
+msgstr "Eltolás"
+
+#: src/udisks/properties.cpp
+msgid "Optical"
+msgstr "Optikai"
+
+#: src/udisks/properties.cpp
+msgid "Blank Disc"
+msgstr "Üres lemez"
+
+#: src/udisks/properties.cpp
+msgid "Audio Tracks"
+msgstr "Hangsávok"
+
+#: src/udisks/properties.cpp
+msgid "Data Tracks"
+msgstr "Adatsávok"
+
+#: src/udisks/properties.cpp
+msgid "Sessions"
+msgstr "Menetek"
+
+#: src/udisks/properties.cpp
+msgid "Tracks"
+msgstr "Sávok"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Partitions"
+msgstr "Partíciók"
+
+#: src/udisks/properties.cpp
+msgid "Power Management Enabled"
+msgstr "Energiagazdálkodás engedélyezve"
+
+#: src/udisks/properties.cpp
+msgid "Power Management Supported"
+msgstr "Energiagazdálkodás támogatott"
+
+#: src/udisks/properties.cpp
+msgid "Preferred Device"
+msgstr "Preferált eszköz"
+
+#: src/udisks/properties.cpp
+msgid "Read-Ahead Enabled"
+msgstr "Előolvasás engedélyezve"
+
+#: src/udisks/properties.cpp
+msgid "Read-Ahead Supported"
+msgstr "Előolvasás támogatott"
+
+#: src/udisks/properties.cpp
+msgid "Removable"
+msgstr "Eltávolítható"
+
+#: src/udisks/properties.cpp
+msgid "Firmware Revision"
+msgstr "Firmware-verzió"
+
+#: src/udisks/properties.cpp
+msgid "Rotation Rate"
+msgstr "Fordulatszám"
+
+#: src/udisks/properties.cpp
+msgid "Sanitize Remaining"
+msgstr "Hátralévő tisztítás"
+
+#: src/udisks/properties.cpp
+msgid "Sanitize Status"
+msgstr "Tisztítás állapota"
+
+#: src/udisks/properties.cpp
+msgid "Seat"
+msgstr "Munkaállomás"
+
+#: src/udisks/properties.cpp
+msgid "Enhanced Secure Erase Time"
+msgstr "Továbbfejlesztett biztonságos törlés ideje"
+
+#: src/udisks/properties.cpp
+msgid "Secure Erase Time"
+msgstr "Biztonságos törlés ideje"
+
+#: src/udisks/properties.cpp
+msgid "Security Frozen"
+msgstr "Biztonság zárolva"
+
+#: src/udisks/properties.cpp
+msgid "Serial Number"
+msgstr "Sorozatszám"
+
+#: src/udisks/properties.cpp
+msgid "Attached by User"
+msgstr "Felhasználó által csatlakoztatva"
+
+#: src/udisks/properties.cpp
+msgid "Sibling Identifier"
+msgstr "Testvérazonosító"
+
+#: src/udisks/properties.cpp
+msgid "S.M.A.R.T. Enabled"
+msgstr "S.M.A.R.T. engedélyezve"
+
+#: src/udisks/properties.cpp
+msgid "Predicts Failure"
+msgstr "Hibát jelez előre"
+
+#: src/udisks/properties.cpp
+msgid "Attributes Failed in the Past"
+msgstr "Korábban hibás attribútumok"
+
+#: src/udisks/properties.cpp
+msgid "Attributes Failing"
+msgstr "Hibás attribútumok"
+
+#: src/udisks/properties.cpp
+msgid "Self-Test Remaining"
+msgstr "Hátralévő önteszt"
+
+#: src/udisks/properties.cpp
+msgid "Last Self-Test"
+msgstr "Utolsó önteszt"
+
+#: src/udisks/properties.cpp
+msgid "S.M.A.R.T. Supported"
+msgstr "S.M.A.R.T. támogatott"
+
+#: src/udisks/properties.cpp
+msgid "S.M.A.R.T. Read"
+msgstr "S.M.A.R.T. olvasva"
+
+#: src/udisks/properties.cpp
+msgid "Sort Key"
+msgstr "Rendezési kulcs"
+
+#: src/udisks/properties.cpp
+msgid "State"
+msgstr "Állapot"
+
+#: src/udisks/properties.cpp
+msgid "Subsystem NQN"
+msgstr "Alrendszer NQN"
+
+#: src/udisks/properties.cpp
+msgid "Links"
+msgstr "Hivatkozások"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Partition Map"
+msgstr "Partíciós tábla"
+
+#: src/udisks/properties.cpp
+msgid "Detected"
+msgstr "Észlelve"
+
+#: src/udisks/properties.cpp
+msgid "Media Detected"
+msgstr "Adathordozó észlelve"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Type"
+msgstr "Típus"
+
+#: src/udisks/properties.cpp
+msgid "Unallocated Capacity"
+msgstr "Lefoglalatlan kapacitás"
+
+#: src/udisks/properties.cpp
+msgid "Mount Options"
+msgstr "Csatolási beállítások"
+
+#: src/udisks/properties.cpp
+msgid "Vendor"
+msgstr "Gyártó"
+
+#: src/udisks/properties.cpp
+msgid "World Wide Name"
+msgstr "World Wide Name"
+
+#: src/udisks/properties.cpp
+msgid "Write Cache Enabled"
+msgstr "Írási gyorsítótár engedélyezve"
+
+#: src/udisks/properties.cpp
+msgid "Write Cache Supported"
+msgstr "Írási gyorsítótár támogatott"
+
+#: src/udisks/properties.cpp
+msgid "NVMe Controller"
+msgstr "NVMe-vezérlő"
+
+#: src/udisks/properties.cpp
+msgid "Block Device"
+msgstr "Blokkeszköz"
+
+#: src/udisks/properties.cpp
+msgid "File System"
+msgstr "Fájlrendszer"
+
+#: src/udisks/properties.cpp
+msgid "Yes"
+msgstr "Igen"
+
+#: src/udisks/properties.cpp
+msgid "No"
+msgstr "Nem"
+
+#: src/udisks/properties.cpp
+msgid "Never"
+msgstr "Soha"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Solid State"
+msgstr "Félvezetős (SSD)"
+
+#: src/udisks/properties.cpp
+msgid "Unknown"
+msgstr "Ismeretlen"
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{n} RPM"
+msgstr "{n} RPM"
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{name} ({type})"
+msgstr "{name} ({type})"
+
+#: src/udisks/properties.cpp
+msgid "Unlocked Block Device"
+msgstr "Feloldott blokkeszköz"
+
+#: src/udisks/smart.cpp
+msgid "Not Supported"
+msgstr "Nem támogatott"
+
+#: src/udisks/smart.cpp
+msgid "Verified"
+msgstr "Ellenőrzött"
+
+#: src/udisks/smart.cpp
+msgid "Failing"
+msgstr "Meghibásodó"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} °C"
+msgstr "{n} °C"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} hour"
+msgid_plural "{n} hours"
+msgstr[0] "{n} óra"
+msgstr[1] "{n} óra"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} day"
+msgid_plural "{n} days"
+msgstr[0] "{n} nap"
+msgstr[1] "{n} nap"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{days} ({hours})"
+msgstr "{days} ({hours})"
+
+#: src/udisks/smart.cpp
+msgid "In progress"
+msgstr "Folyamatban"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "In progress, {n}% left"
+msgstr "Folyamatban, {n}% van hátra"
+
+#: src/udisks/smart.cpp
+msgid "Completed without error"
+msgstr "Hiba nélkül befejeződött"
+
+#: src/udisks/smart.cpp
+msgid "Aborted"
+msgstr "Megszakítva"
+
+#: src/udisks/smart.cpp
+msgid "Interrupted by a reset"
+msgstr "Újraindítás miatt megszakadt"
+
+#: src/udisks/smart.cpp
+msgid "Failed: electrical error"
+msgstr "Sikertelen: elektromos hiba"
+
+#: src/udisks/smart.cpp
+msgid "Failed: servo error"
+msgstr "Sikertelen: szervohiba"
+
+#: src/udisks/smart.cpp
+msgid "Failed: read error"
+msgstr "Sikertelen: olvasási hiba"
+
+#: src/udisks/smart.cpp
+msgid "Failed: damage found"
+msgstr "Sikertelen: sérülés található"
+
+#: src/udisks/smart.cpp
+msgid "Failed"
+msgstr "Sikertelen"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "Attribute {n}"
+msgstr "{n}. attribútum"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} ms"
+msgstr "{n} ms"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} sector"
+msgid_plural "{n} sectors"
+msgstr[0] "{n} szektor"
+msgstr[1] "{n} szektor"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} perc"
+msgstr[1] "{n} perc"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{value} (threshold {threshold})"
+msgstr "{value} (küszöbérték: {threshold})"
+
+#: src/udisks/smart.cpp
+msgid "Available Spare"
+msgstr "Elérhető tartalék"
+
+#: src/udisks/smart.cpp
+msgid "Wear"
+msgstr "Elhasználódás"
+
+#: src/udisks/smart.cpp
+msgid "Data Read"
+msgstr "Olvasott adat"
+
+#: src/udisks/smart.cpp
+msgid "Data Written"
+msgstr "Írt adat"
+
+#: src/udisks/smart.cpp
+msgid "Busy Time"
+msgstr "Foglalt idő"
+
+#: src/udisks/smart.cpp
+msgid "Power Cycles"
+msgstr "Bekapcsolási ciklusok"
+
+#: src/udisks/smart.cpp
+msgid "Unsafe Shutdowns"
+msgstr "Nem biztonságos leállítások"
+
+#: src/udisks/smart.cpp
+msgid "Media Errors"
+msgstr "Adathordozó-hibák"
+
+#: src/udisks/smart.cpp
+msgid "Error Log Entries"
+msgstr "Hibanapló-bejegyzések"
+
+#: src/udisks/smart.cpp
+msgid "Warning Temperature"
+msgstr "Figyelmeztetési hőmérséklet"
+
+#: src/udisks/smart.cpp
+msgid "Critical Temperature"
+msgstr "Kritikus hőmérséklet"
+
+#: src/udisks/smart.cpp
+msgid "Time Above Warning"
+msgstr "Figyelmeztetési szint feletti idő"
+
+#: src/udisks/smart.cpp
+msgid "Time Above Critical"
+msgstr "Kritikus szint feletti idő"
+
+#: src/views/detail.cpp
+msgid "No Disks"
+msgstr "Nincsenek lemezek"
+
+#: src/views/detail.cpp
+msgid "Disks, volumes and disk images show here when they are attached."
+msgstr "A csatlakoztatott lemezek, kötetek és lemezképek itt jelennek meg."
+
+#: src/views/detailcards.cpp
+#, python-brace-format
+msgid "{percent}%"
+msgstr "{percent}%"
+
+#: src/views/detailcontent.cpp
+msgid "Erasing"
+msgstr "Letörlés"
+
+#: src/views/detailcontent.cpp
+msgid "Checking"
+msgstr "Ellenőrzés"
+
+#: src/views/detailcontent.cpp
+msgid "Repairing"
+msgstr "Javítás"
+
+#: src/views/detailcontent.cpp
+msgid "Resizing"
+msgstr "Átméretezés"
+
+#: src/views/detailcontent.cpp
+msgid "Mounting"
+msgstr "Csatolás"
+
+#: src/views/detailcontent.cpp
+msgid "Unmounting"
+msgstr "Leválasztás"
+
+#: src/views/detailcontent.cpp
+msgid "Adding a partition"
+msgstr "Partíció hozzáadása"
+
+#: src/views/detailcontent.cpp
+msgid "Deleting a partition"
+msgstr "Partíció törlése"
+
+#: src/views/detailcontent.cpp
+msgid "Changing the partition"
+msgstr "Partíció módosítása"
+
+#: src/views/detailcontent.cpp
+msgid "Unlocking"
+msgstr "Feloldás"
+
+#: src/views/detailcontent.cpp
+msgid "Locking"
+msgstr "Zárolás"
+
+#: src/views/detailcontent.cpp
+msgid "Ejecting"
+msgstr "Kiadás"
+
+#: src/views/detailcontent.cpp
+msgid "Powering off"
+msgstr "Kikapcsolás"
+
+#: src/views/detailcontent.cpp
+msgid "Running a self-test"
+msgstr "Önteszt futtatása"
+
+#: src/views/detailcontent.cpp
+msgid "Attaching"
+msgstr "Csatlakoztatás"
+
+#: src/views/detailcontent.cpp
+msgid "Working"
+msgstr "Feldolgozás"
+
+#: src/views/detailcontent.cpp src/views/sidebar.cpp
+msgid "External"
+msgstr "Külső"
+
+#: src/views/detailcontent.cpp src/views/sidebar.cpp
+msgid "Internal"
+msgstr "Belső"
+
+#: src/views/detailcontent.cpp
+msgid "Optical Disc"
+msgstr "Optikai lemez"
+
+#: src/views/detailcontent.cpp
+msgid "Flash Memory"
+msgstr "Flash memória"
+
+#: src/views/detailcontent.cpp
+msgid "Hard Disk"
+msgstr "Merevlemez"
+
+#. TRANSLATORS: an encrypted volume that is locked, such as "LUKS (Locked)".
+#: src/views/detailcontent.cpp
+#, python-brace-format
+msgid "{type} (Locked)"
+msgstr "{type} (Zárolt)"
+
+#. TRANSLATORS: an unlocked encrypted volume, such as "ext4 (Encrypted)".
+#: src/views/detailcontent.cpp
+#, python-brace-format
+msgid "{type} (Encrypted)"
+msgstr "{type} (Titkosított)"
+
+#: src/views/detailcontent.cpp
+msgid "Free"
+msgstr "Szabad"
+
+#: src/views/detailcontent.cpp
+msgid "Location"
+msgstr "Hely"
+
+#: src/views/detailcontent.cpp
+msgid "Capacity"
+msgstr "Kapacitás"
+
+#: src/views/detailcontent.cpp
+msgid "S.M.A.R.T. Status"
+msgstr "S.M.A.R.T. állapot"
+
+#: src/views/detailcontent.cpp
+msgid "Access"
+msgstr "Hozzáférés"
+
+#: src/views/detailcontent.cpp
+msgid "Used"
+msgstr "Használt"
+
+#: src/views/detailcontent.cpp
+msgid "Other"
+msgstr "Egyéb"
+
+#: src/views/detailcontent.cpp
+msgid "Mount Point"
+msgstr "Csatolási pont"
+
+#: src/views/detailcontent.cpp
+msgid "Not Mounted"
+msgstr "Nincs csatolva"
+
+#: src/views/detailcontent.cpp
+msgid "Available"
+msgstr "Elérhető"
+
+#: src/views/detailcontent.cpp
+msgid "Owner"
+msgstr "Tulajdonos"
+
+#: src/views/diskwindow.cpp src/views/toolbar.cpp cutefish-disk-utility.desktop
+msgid "Disk Utility"
+msgstr "Lemezkezelő"
+
+#: src/views/diskwindow.cpp
+msgid "The operation was refused."
+msgstr "A művelet el lett utasítva."
+
+#: src/views/diskwindow.cpp
+msgid "Show Only Volumes"
+msgstr "Csak kötetek megjelenítése"
+
+#: src/views/diskwindow.cpp
+msgid "Show All Devices"
+msgstr "Összes eszköz megjelenítése"
+
+#: src/views/diskwindow.cpp
+msgid "An operation is in progress."
+msgstr "Egy művelet folyamatban van."
+
+#: src/views/diskwindow.cpp
+msgid "Quitting now stops it partway, which can leave the disk unusable. Wait until it is done."
+msgstr "A mostani kilépés félbeszakítja a műveletet, ami használhatatlanná teheti a lemezt. Várja meg, amíg befejeződik."
+
+#: src/views/diskwindow.cpp
+msgid "Keep Running"
+msgstr "Futtatás folytatása"
+
+#: src/views/diskwindow.cpp
+msgid "Quit Anyway"
+msgstr "Kilépés mindenképp"
+
+#: src/views/diskwindow.cpp
+msgid "OK"
+msgstr "OK"
+
+#: src/views/diskwindow.cpp
+msgid "Erases, partitions, checks and images the disks of your computer."
+msgstr "Letörli, particionálja, ellenőrzi a számítógép lemezeit, és lemezképeket készít róluk."
+
+#: src/views/diskwindow.cpp
+msgid "About Disk Utility"
+msgstr "A Lemezkezelő névjegye"
+
+#: src/views/diskwindow.cpp
+msgid "Hide Disk Utility"
+msgstr "Lemezkezelő elrejtése"
+
+#: src/views/diskwindow.cpp
+msgid "Quit Disk Utility"
+msgstr "Kilépés a Lemezkezelőből"
+
+#: src/views/diskwindow.cpp
+msgid "File"
+msgstr "Fájl"
+
+#: src/views/diskwindow.cpp
+msgid "New Image"
+msgstr "Új lemezkép"
+
+#: src/views/diskwindow.cpp
+msgid "Close Window"
+msgstr "Ablak bezárása"
+
+#: src/views/diskwindow.cpp
+msgid "Edit"
+msgstr "Szerkesztés"
+
+#: src/views/diskwindow.cpp
+msgid "Window"
+msgstr "Ablak"
+
+#: src/views/diskwindow.cpp
+msgid "Minimize"
+msgstr "Kis méret"
+
+#: src/views/diskwindow.cpp
+msgid "Zoom"
+msgstr "Nagyítás"
+
+#: cutefish-disk-utility.desktop
+msgid "Manage disks, volumes and disk images"
+msgstr "Lemezek, kötetek és lemezképek kezelése"
+
+#: cutefish-disk-utility.desktop
+msgid "Disk;Drive;Volume;Partition;Format;Erase;Mount;Image;ISO;USB;"
+msgstr "Lemez;Meghajtó;Kötet;Partíció;Formázás;Letörlés;Törlés;Csatolás;Lemezkép;ISO;USB;"

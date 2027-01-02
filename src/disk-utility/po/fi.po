@@ -1,0 +1,2453 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: cutefish-disk-utility\n"
+"Report-Msgid-Bugs-To: https://github.com/cutefishos\n"
+"POT-Creation-Date: 2026-11-21 01:52+0800\n"
+"PO-Revision-Date: 2026-11-21 01:52+0800\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: none\n"
+"Language: fi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/actions.cpp src/views/diskwindow.cpp
+msgid "View"
+msgstr "Näytä"
+
+#: src/actions.cpp
+msgid "Add Partition…"
+msgstr "Lisää osio…"
+
+#: src/actions.cpp
+msgid "Delete Partition…"
+msgstr "Poista osio…"
+
+#: src/actions.cpp
+msgid "First Aid…"
+msgstr "Ensiapu…"
+
+#: src/actions.cpp
+msgid "Partition…"
+msgstr "Osioi…"
+
+#: src/actions.cpp
+msgid "Erase…"
+msgstr "Tyhjennä…"
+
+#: src/actions.cpp
+msgid "Restore…"
+msgstr "Palauta…"
+
+#: src/actions.cpp
+msgid "Mount"
+msgstr "Liitä"
+
+#: src/actions.cpp src/dialogs/diskimages.cpp
+msgid "Unmount"
+msgstr "Irrota"
+
+#: src/actions.cpp
+msgid "Get Info"
+msgstr "Näytä tiedot"
+
+#: src/actions.cpp
+msgid "Eject"
+msgstr "Poista asemasta"
+
+#: src/actions.cpp
+msgid "Rename…"
+msgstr "Nimeä uudelleen…"
+
+#: src/actions.cpp
+msgid "Lock"
+msgstr "Lukitse"
+
+#: src/actions.cpp
+msgid "Open Disk Image…"
+msgstr "Avaa levykuva…"
+
+#: src/actions.cpp
+msgid "Blank Image…"
+msgstr "Tyhjä levykuva…"
+
+#: src/actions.cpp
+msgid "Image from Selection…"
+msgstr "Luo levykuva valinnasta…"
+
+#: src/actions.cpp
+msgid "An operation on this disk is in progress."
+msgstr "Tällä levyllä on käynnissä toiminto."
+
+#: src/actions.cpp
+msgid "Nothing is restored onto the system's disk: the copy would bring another volume's identity, and the computer could start from the wrong one."
+msgstr "Järjestelmälevyä ei voi palauttaa, koska kopio toisi mukanaan toisen taltion tunnisteen ja tietokone voisi käynnistyä väärältä taltiolta."
+
+#: src/actions.cpp src/dialogs/partition_plan.cpp
+#: src/dialogs/volume_actions.cpp
+msgid "A Master Boot Record holds at most four partitions."
+msgstr "Master Boot Record voi sisältää enintään neljä osiota."
+
+#: src/actions.cpp src/dialogs/partition_plan.cpp
+#: src/dialogs/volume_actions.cpp
+msgid "There is no free space for another partition."
+msgstr "Uudelle osiolle ei ole vapaata tilaa."
+
+#: src/actions.cpp
+msgid "A partition in it is mounted or unlocked."
+msgstr "Sen osio on liitetty tai avattu."
+
+#: src/dialogs/choice_button.cpp
+#, python-brace-format
+msgid "{choice} ({reason})"
+msgstr "{choice} ({reason})"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Preparing…"
+msgstr "Valmistellaan…"
+
+#: src/dialogs/copyprogress.cpp src/dialogs/erase.cpp src/dialogs/partition.cpp
+msgid "Stop"
+msgstr "Pysäytä"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Stopping…"
+msgstr "Pysäytetään…"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Unmounting…"
+msgstr "Irrotetaan…"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Opening…"
+msgstr "Avataan…"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Stopped. The incomplete image file was removed."
+msgstr "Pysäytetty. Keskeneräinen levykuvatiedosto poistettiin."
+
+#: src/dialogs/copyprogress.cpp
+msgid "Stopped."
+msgstr "Pysäytetty."
+
+#: src/dialogs/copyprogress.cpp
+msgid "The destination was overwritten in part. Restore or erase it again before you use it."
+msgstr "Kohde korvattiin osittain. Palauta tai tyhjennä se uudelleen ennen käyttöä."
+
+#: src/dialogs/copyprogress.cpp
+msgid "The incomplete image file was removed."
+msgstr "Keskeneräinen levykuvatiedosto poistettiin."
+
+#: src/dialogs/diskimages.cpp
+msgid "The new image could not be mounted."
+msgstr "Uutta levykuvaa ei voitu liittää."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Restoring “{name}”"
+msgstr "Palautetaan kohdetta ”{name}”"
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Copying “{source}” onto “{target}”."
+msgstr "Kopioidaan kohde ”{source}” kohteeseen ”{target}”."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” was restored."
+msgstr "”{name}” palautettiin."
+
+#: src/dialogs/diskimages.cpp
+msgid "A copy is in progress."
+msgstr "Kopiointi on käynnissä."
+
+#: src/dialogs/diskimages.cpp src/views/sidebar.cpp
+msgid "Disk Images"
+msgstr "Levykuvat"
+
+#: src/dialogs/diskimages.cpp
+msgid "All Files"
+msgstr "Kaikki tiedostot"
+
+#: src/dialogs/diskimages.cpp
+msgid "Open Disk Image"
+msgstr "Avaa levykuva"
+
+#: src/dialogs/diskimages.cpp
+msgid "Open"
+msgstr "Avaa"
+
+#: src/dialogs/diskimages.cpp
+msgid "Open read-only"
+msgstr "Avaa vain luku -tilassa"
+
+#: src/dialogs/diskimages.cpp
+msgid "Restore from Disk Image"
+msgstr "Palauta levykuvasta"
+
+#: src/dialogs/diskimages.cpp
+msgid "Choose"
+msgstr "Valitse"
+
+#: src/dialogs/diskimages.cpp
+msgid "Save Image As"
+msgstr "Tallenna levykuva nimellä"
+
+#: src/dialogs/diskimages.cpp
+msgid "Save"
+msgstr "Tallenna"
+
+#: src/dialogs/diskimages.cpp
+msgid "Choose a Folder"
+msgstr "Valitse kansio"
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” could not be opened."
+msgstr "Kohdetta ”{name}” ei voitu avata."
+
+#: src/dialogs/diskimages.cpp src/dialogs/newimage.cpp
+#: src/dialogs/volume_format.cpp
+msgid "Untitled"
+msgstr "Nimetön"
+
+#: src/dialogs/diskimages.cpp
+msgid "The image could not be created."
+msgstr "Levykuvaa ei voitu luoda."
+
+#: src/dialogs/diskimages.cpp
+msgid "The file is an attached disk image. Eject it first."
+msgstr "Tiedosto on liitetty levykuva. Poista se ensin asemasta."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "The image cannot be saved on “{name}” itself. Choose a folder on another disk."
+msgstr "Levykuvaa ei voi tallentaa itse kohteeseen ”{name}”. Valitse kansio toiselta levyltä."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” holds the running system, so it cannot be unmounted to be read."
+msgstr "Kohde ”{name}” sisältää käynnissä olevan järjestelmän, joten sitä ei voi irrottaa lukemista varten."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Creating “{name}”"
+msgstr "Luodaan kohdetta ”{name}”"
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Copying “{source}” into “{file}”."
+msgstr "Kopioidaan kohde ”{source}” tiedostoon ”{file}”."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{file}” was created."
+msgstr "”{file}” luotiin."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” must be unmounted to make an image of it."
+msgstr "Kohde ”{name}” on irrotettava levykuvan luomista varten."
+
+#: src/dialogs/diskimages.cpp
+msgid "It is unmounted, and locked when it is encrypted, before it is read, and stays so afterwards."
+msgstr "Se irrotetaan ennen lukemista ja salattuna myös lukitaan. Se pysyy irrotettuna ja lukittuna lukemisen jälkeen."
+
+#: src/dialogs/diskimages.cpp
+msgid "Another copy is in progress."
+msgstr "Toinen kopiointi on käynnissä."
+
+#: src/dialogs/diskimages.cpp
+msgid "Wait for it to finish, or stop it first."
+msgstr "Odota, että se valmistuu, tai pysäytä se ensin."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "Erase “{name}”"
+msgstr "Tyhjennä kohde ”{name}”"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "Erasing “{name}” deletes every volume on it and everything stored on them. This can't be undone. Choose a name, a format and a partition scheme for it."
+msgstr "Kohteen ”{name}” tyhjentäminen poistaa kaikki sen taltiot ja niihin tallennetut tiedot. Tätä ei voi kumota. Valitse nimi, muoto ja osiointimalli."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "Erasing “{name}” deletes everything stored on it. This can't be undone. Choose a name and a format for it."
+msgstr "Kohteen ”{name}” tyhjentäminen poistaa kaikki siihen tallennetut tiedot. Tätä ei voi kumota. Valitse nimi ja muoto."
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp src/dialogs/partition.cpp
+#: src/dialogs/rename.cpp src/dialogs/volume_actions.cpp
+#: src/udisks/properties.cpp
+msgid "Name"
+msgstr "Nimi"
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp src/dialogs/partition.cpp
+#: src/dialogs/volume_actions.cpp src/udisks/properties.cpp
+msgid "Format"
+msgstr "Muoto"
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp
+msgid "Scheme"
+msgstr "Osiointimalli"
+
+#: src/dialogs/erase.cpp
+msgid "Encrypt"
+msgstr "Salaa"
+
+#: src/dialogs/erase.cpp src/dialogs/unlock.cpp
+msgid "Passphrase"
+msgstr "Tunnuslause"
+
+#: src/dialogs/erase.cpp src/dialogs/unlock.cpp
+msgid "Required"
+msgstr "Pakollinen"
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp
+msgid "Verify"
+msgstr "Vahvista"
+
+#: src/dialogs/erase.cpp
+msgid "The volume can only be read after unlocking it with the passphrase. If you forget the passphrase, the data can't be recovered."
+msgstr "Taltiota voi lukea vasta, kun sen lukitus avataan tunnuslauseella. Jos unohdat tunnuslauseen, tietoja ei voi palauttaa."
+
+#: src/dialogs/erase.cpp
+msgid "Security Options…"
+msgstr "Suojausasetukset…"
+
+#: src/dialogs/erase.cpp
+msgid "Erase"
+msgstr "Tyhjennä"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "needs at least {size}"
+msgstr "vaatii vähintään {size}"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "{format} can't be chosen: {reason}"
+msgstr "Muotoa {format} ei voi valita: {reason}"
+
+#: src/dialogs/erase.cpp
+msgid "The passphrases don't match."
+msgstr "Tunnuslauseet eivät täsmää."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "A Master Boot Record reaches only the first {reach} of “{name}”; the other {rest} stay unused. Choose GUID Partition Map to use all of it."
+msgstr "Master Boot Record kattaa kohteesta ”{name}” vain ensimmäisen {reach}. Loppuosa {rest} jää käyttämättä. Valitse GUID-osiokartta käyttääksesi koko tilan."
+
+#: src/dialogs/erase.cpp
+msgid "The data is overwritten with zeros first, which takes as long as writing the whole volume once."
+msgstr "Tiedot korvataan ensin nollilla, mikä kestää yhtä kauan kuin koko taltion kirjoittaminen kerran."
+
+#: src/dialogs/erase.cpp
+msgid "Quick Erase"
+msgstr "Pikatyhjennys"
+
+#: src/dialogs/erase.cpp
+msgid "Zero Out Data"
+msgstr "Korvaa tiedot nollilla"
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+msgid "Done"
+msgstr "Valmis"
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Step {step} of {count}"
+msgstr "Vaihe {step}/{count}"
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Stopping “{step}”…"
+msgstr "Pysäytetään vaihetta ”{step}”…"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "“{name}” was erased."
+msgstr "Kohde ”{name}” tyhjennettiin."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "“{name}” was erased only in part and has no usable volume now. Erase it again to use it."
+msgstr "Kohde ”{name}” tyhjennettiin vain osittain, eikä siinä ole nyt käyttökelpoista taltiota. Tyhjennä se uudelleen käyttääksesi sitä."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "“{name}” was not erased; nothing stored on it was changed."
+msgstr "Kohdetta ”{name}” ei tyhjennetty. Sen sisältöä ei muutettu."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” was stopped before it finished."
+msgstr "Vaihe ”{step}” pysäytettiin ennen valmistumista."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” was cancelled."
+msgstr "Vaihe ”{step}” peruttiin."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” failed."
+msgstr "Vaihe ”{step}” epäonnistui."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” failed: {message}"
+msgstr "Vaihe ”{step}” epäonnistui: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "Hide Details"
+msgstr "Piilota tiedot"
+
+#: src/dialogs/firstaid.cpp
+msgid "Show Details"
+msgstr "Näytä tiedot"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Checking {format} volumes needs {tool}, which is not installed."
+msgstr "Muodon {format} taltioiden tarkistaminen vaatii työkalun {tool}, jota ei ole asennettu."
+
+#: src/dialogs/firstaid.cpp src/dialogs/identity_guard.cpp
+#, python-brace-format
+msgid "“{name}” is no longer there."
+msgstr "Kohdetta ”{name}” ei ole enää olemassa."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks every volume on the disk for errors and repairs the ones it finds. Mounted volumes are unmounted while they are checked and mounted again afterwards."
+msgstr "Ensiapu tarkistaa levyn kaikki taltiot virheiden varalta ja korjaa löytämänsä virheet. Liitetyt taltiot irrotetaan tarkistuksen ajaksi ja liitetään sen jälkeen uudelleen."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks every volume on the disk for errors and repairs the ones it finds."
+msgstr "Ensiapu tarkistaa levyn kaikki taltiot virheiden varalta ja korjaa löytämänsä virheet."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks the volume for errors and repairs the ones it finds. The volume is unmounted while it is checked, so its files can’t be used until it’s done."
+msgstr "Ensiapu tarkistaa taltion virheiden varalta ja korjaa löytämänsä virheet. Taltio irrotetaan tarkistuksen ajaksi, joten sen tiedostoja ei voi käyttää ennen valmistumista."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks the volume for errors and repairs the ones it finds."
+msgstr "Ensiapu tarkistaa taltion virheiden varalta ja korjaa löytämänsä virheet."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Run First Aid on “{name}”?"
+msgstr "Suoritetaanko ensiapu kohteelle ”{name}”?"
+
+#: src/dialogs/firstaid.cpp
+msgid "Run"
+msgstr "Suorita"
+
+#: src/dialogs/firstaid.cpp
+msgid "There are no volumes to check."
+msgstr "Tarkistettavia taltioita ei ole."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Checking “{name}”…"
+msgstr "Tarkistetaan kohdetta ”{name}”…"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is no longer there. Skipped."
+msgstr "Kohdetta ”{name}” ei ole enää olemassa. Ohitettiin."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is locked. Unlock it to check it. Skipped."
+msgstr "Kohde ”{name}” on lukittu. Avaa sen lukitus tarkistaaksesi sen. Ohitettiin."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” holds no file system First Aid can check. Skipped."
+msgstr "Kohteessa ”{name}” ei ole tiedostojärjestelmää, jonka Ensiapu voisi tarkistaa. Ohitettiin."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Checking “{name}” ({device}, {format})."
+msgstr "Tarkistetaan kohdetta ”{name}” ({device}, {format})."
+
+#: src/dialogs/firstaid.cpp
+msgid "unknown format"
+msgstr "tuntematon muoto"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "UDisks2 could not tell whether {format} volumes can be checked. Try again later."
+msgstr "UDisks2 ei voinut selvittää, voiko muodon {format} taltioita tarkistaa. Yritä myöhemmin uudelleen."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "{format} volumes can’t be checked: {tool} is not installed."
+msgstr "Muodon {format} taltioita ei voi tarkistaa, koska työkalua {tool} ei ole asennettu."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Unmounting “{name}”."
+msgstr "Irrotetaan kohdetta ”{name}”."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is in use and can’t be unmounted. Close the files and quit the programs using it, then run First Aid again."
+msgstr "Kohde ”{name}” on käytössä, eikä sitä voi irrottaa. Sulje sen tiedostot ja niitä käyttävät ohjelmat ja suorita Ensiapu uudelleen."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is in use by {programs} and can’t be unmounted. Close their files on it or quit them, then run First Aid again."
+msgstr "Ohjelmat {programs} käyttävät kohdetta ”{name}”, eikä sitä voi irrottaa. Sulje ohjelmien tiedostot siinä tai lopeta ohjelmat ja suorita Ensiapu uudelleen."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” could not be unmounted: {message}"
+msgstr "Kohdetta ”{name}” ei voitu irrottaa: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "Checking the file system."
+msgstr "Tarkistetaan tiedostojärjestelmää."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "The check failed: {message}"
+msgstr "Tarkistus epäonnistui: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system appears to be OK."
+msgstr "Tiedostojärjestelmä vaikuttaa olevan kunnossa."
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system has errors."
+msgstr "Tiedostojärjestelmässä on virheitä."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "UDisks2 could not tell whether {format} volumes can be repaired."
+msgstr "UDisks2 ei voinut selvittää, voiko muodon {format} taltioita korjata."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "{format} volumes can’t be repaired: {tool} is not installed."
+msgstr "Muodon {format} taltioita ei voi korjata, koska työkalua {tool} ei ole asennettu."
+
+#: src/dialogs/firstaid.cpp
+msgid "Repairing the file system."
+msgstr "Korjataan tiedostojärjestelmää."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Repairing “{name}”…"
+msgstr "Korjataan kohdetta ”{name}”…"
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system was repaired."
+msgstr "Tiedostojärjestelmä korjattiin."
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system could not be repaired."
+msgstr "Tiedostojärjestelmää ei voitu korjata."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "The repair failed: {message}"
+msgstr "Korjaus epäonnistui: {message}"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Mounting “{name}” again."
+msgstr "Liitetään kohdetta ”{name}” uudelleen."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” could not be mounted again: {message}"
+msgstr "Kohdetta ”{name}” ei voitu liittää uudelleen: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid was cancelled."
+msgstr "Ensiapu peruttiin."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid found errors it could not repair. Back up the data you can and erase the volume."
+msgstr "Ensiapu löysi virheitä, joita se ei voinut korjata. Varmuuskopioi mahdolliset tiedot ja tyhjennä taltio."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid process has failed."
+msgstr "Ensiaputoiminto epäonnistui."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid process has completed."
+msgstr "Ensiaputoiminto valmistui."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "{n} volume was skipped."
+msgid_plural "{n} volumes were skipped."
+msgstr[0] "{n} taltio ohitettiin."
+msgstr[1] "{n} taltiota ohitettiin."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid"
+msgstr "Ensiapu"
+
+#: src/dialogs/identity_guard.cpp
+msgid "It was removed or replaced by another disk, so nothing more is done to it."
+msgstr "Se poistettiin tai korvattiin toisella levyllä, joten sille ei tehdä enempää."
+
+#: src/dialogs/info.cpp
+msgid "S.M.A.R.T. Details…"
+msgstr "S.M.A.R.T.-tiedot…"
+
+#: src/dialogs/mount.cpp
+msgid " and "
+msgstr " ja "
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be mounted."
+msgstr "Kohdetta ”{name}” ei voitu liittää."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be unmounted."
+msgstr "Kohdetta ”{name}” ei voitu irrottaa."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be locked."
+msgstr "Kohdetta ”{name}” ei voitu lukita."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be ejected."
+msgstr "Kohdetta ”{name}” ei voitu poistaa asemasta."
+
+#: src/dialogs/mount.cpp
+msgid "A program is still using a file on it. Close the files and quit the programs using it, then try again."
+msgstr "Ohjelma käyttää edelleen sen tiedostoa. Sulje tiedostot ja niitä käyttävät ohjelmat ja yritä uudelleen."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "It is in use by {programs}. Close their files on it or quit them, then try again."
+msgstr "Ohjelmat {programs} käyttävät sitä. Sulje niiden tiedostot tai lopeta ohjelmat ja yritä uudelleen."
+
+#: src/dialogs/mount.cpp
+msgid "Another operation on this disk is still running."
+msgstr "Levylle on yhä käynnissä toinen toiminto."
+
+#: src/dialogs/newimage.cpp
+msgid "New Blank Image"
+msgstr "Uusi tyhjä levykuva"
+
+#: src/dialogs/newimage.cpp
+msgid "Save As"
+msgstr "Tallenna nimellä"
+
+#: src/dialogs/newimage.cpp
+msgid "Where"
+msgstr "Sijainti"
+
+#: src/dialogs/newimage.cpp
+msgid "Choose…"
+msgstr "Valitse…"
+
+#: src/dialogs/newimage.cpp src/dialogs/partition.cpp
+#: src/dialogs/volume_actions.cpp src/udisks/properties.cpp
+msgid "Size"
+msgstr "Koko"
+
+#: src/dialogs/newimage.cpp src/udisks/properties.cpp
+msgid "None"
+msgstr "Ei mitään"
+
+#: src/dialogs/newimage.cpp src/udisks/properties.cpp
+msgid "Encryption"
+msgstr "Salaus"
+
+#: src/dialogs/newimage.cpp
+msgid "Encrypted with a Password"
+msgstr "Salattu salasanalla"
+
+#: src/dialogs/newimage.cpp
+msgid "Password"
+msgstr "Salasana"
+
+#: src/dialogs/newimage.cpp
+msgid "Create"
+msgstr "Luo"
+
+#: src/dialogs/newimage.cpp
+msgid "Type a name for the image file."
+msgstr "Kirjoita levykuvatiedoston nimi."
+
+#: src/dialogs/newimage.cpp
+msgid "The folder is no longer there."
+msgstr "Kansiota ei ole enää olemassa."
+
+#: src/dialogs/newimage.cpp
+#, python-brace-format
+msgid "A file named “{name}” already exists in this folder."
+msgstr "Tässä kansiossa on jo tiedosto nimeltä ”{name}”."
+
+#: src/dialogs/newimage.cpp
+msgid "Type a size, such as 100 MB."
+msgstr "Anna koko, esimerkiksi 100 Mt."
+
+#: src/dialogs/newimage.cpp
+#, python-brace-format
+msgid "A {format} image needs at least {size}."
+msgstr "Muodon {format} levykuva tarvitsee vähintään {size}."
+
+#: src/dialogs/newimage.cpp
+msgid "Type a password for the image."
+msgstr "Anna levykuvan salasana."
+
+#: src/dialogs/newimage.cpp
+msgid "The passwords do not match."
+msgstr "Salasanat eivät täsmää."
+
+#: src/dialogs/newimage.cpp
+msgid "Creating the file…"
+msgstr "Luodaan tiedostoa…"
+
+#: src/dialogs/newimage.cpp
+msgid "Attaching the image…"
+msgstr "Liitetään levykuvaa…"
+
+#: src/dialogs/newimage.cpp
+msgid "Creating the partition map…"
+msgstr "Luodaan osiotaulua…"
+
+#: src/dialogs/newimage.cpp
+msgid "Formatting…"
+msgstr "Alustetaan…"
+
+#: src/dialogs/newimage.cpp
+msgid "Mounting…"
+msgstr "Liitetään…"
+
+#: src/dialogs/partition.cpp src/dialogs/volume_actions.cpp
+msgid "Add Partition"
+msgstr "Lisää osio"
+
+#: src/dialogs/partition.cpp
+msgid "Delete Partition"
+msgstr "Poista osio"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Partition “{name}”"
+msgstr "Osioi kohde ”{name}”"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” ({size}) has no partition map. Click + to add partitions; Apply creates a GUID Partition Map for them, erasing what is on the disk."
+msgstr "Kohteessa ”{name}” ({size}) ei ole osiokarttaa. Lisää osioita napsauttamalla +. Käytä luo niille GUID-osiokartan ja tyhjentää levyn sisällön."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "{scheme}, {size}. Click + to add a partition, drag the handles on the rim to resize. Nothing changes until you click Apply."
+msgstr "{scheme}, {size}. Lisää osio napsauttamalla +. Muuta kokoa vetämällä kehän kahvoista. Mitään ei muuteta ennen kuin valitset Käytä."
+
+#: src/dialogs/partition.cpp
+msgid "Revert"
+msgstr "Palauta"
+
+#: src/dialogs/partition.cpp
+msgid "Apply"
+msgstr "Käytä"
+
+#: src/dialogs/partition.cpp
+msgid "Free Space"
+msgstr "Vapaa tila"
+
+#: src/dialogs/partition.cpp src/views/detailcontent.cpp
+msgid "Unformatted"
+msgstr "Alustamaton"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Between {minimum} and {maximum}."
+msgstr "Välillä {minimum}–{maximum}."
+
+#: src/dialogs/partition.cpp
+msgid "How far the filesystem can shrink is only known when it is applied; a shrink runs before anything is deleted."
+msgstr "Tiedostojärjestelmän pienennyksen mahdollinen koko selviää vasta käyttöönoton yhteydessä. Pienennys tehdään ennen minkään poistamista."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Changing the format erases everything on “{name}”."
+msgstr "Muodon vaihtaminen tyhjentää kohteen ”{name}” sisällön."
+
+#: src/dialogs/partition.cpp
+msgid "Click + to add a partition in this free space."
+msgstr "Lisää osio tähän vapaaseen tilaan napsauttamalla +."
+
+#: src/dialogs/partition.cpp src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "{format} can't be made: {reason}"
+msgstr "Muotoa {format} ei voi luoda: {reason}"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "These steps will be taken on “{name}”, in this order:"
+msgstr "Kohteelle ”{name}” tehdään seuraavat toimet tässä järjestyksessä:"
+
+#: src/dialogs/partition.cpp
+msgid "Deleted and erased volumes lose everything stored on them. Resizing can take a while; keep the disk connected until it is done."
+msgstr "Poistettujen ja tyhjennettyjen taltioiden sisältö menetetään. Koon muuttaminen voi kestää. Pidä levy liitettynä, kunnes toiminto on valmis."
+
+#: src/dialogs/partition.cpp
+msgid "Resizing can take a while; keep the disk connected until it is done."
+msgstr "Koon muuttaminen voi kestää. Pidä levy liitettynä, kunnes toiminto on valmis."
+
+#: src/dialogs/partition.cpp
+msgid "Back"
+msgstr "Takaisin"
+
+#: src/dialogs/partition.cpp src/udisks/properties.cpp
+#: src/views/detailcontent.cpp
+msgid "Partition"
+msgstr "Osio"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” was partitioned."
+msgstr "Kohde ”{name}” osioitiin."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Nothing was changed on “{name}”."
+msgstr "Kohdetta ”{name}” ei muutettu."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” was partitioned only in part: “{step}” may have changed it before it failed."
+msgstr "Kohde ”{name}” osioitiin vain osittain. Vaihe ”{step}” on saattanut muuttaa sitä ennen epäonnistumistaan."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” was partitioned only in part: the first {count} steps were taken."
+msgstr "Kohde ”{name}” osioitiin vain osittain. Ensimmäiset {count} vaihetta tehtiin."
+
+#: src/dialogs/partition_plan.cpp
+msgid "Encrypted volumes can't be resized here."
+msgstr "Salattujen taltioiden kokoa ei voi muuttaa täällä."
+
+#: src/dialogs/partition_plan.cpp
+msgid "The partition has no filesystem that can be resized."
+msgstr "Osiossa ei ole tiedostojärjestelmää, jonka kokoa voisi muuttaa."
+
+#: src/dialogs/partition_plan.cpp
+msgid "Checking whether the filesystem can be resized…"
+msgstr "Tarkistetaan, voiko tiedostojärjestelmän kokoa muuttaa…"
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Resizing {format} needs {tool}, which is not installed."
+msgstr "Muodon {format} koon muuttaminen vaatii työkalun {tool}, jota ei ole asennettu."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "{format} can't be resized."
+msgstr "Muodon {format} kokoa ei voi muuttaa."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Unmount “{name}” to shrink it."
+msgstr "Pienennä irrottamalla kohde ”{name}”."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Unmount “{name}” to grow it."
+msgstr "Suurenna irrottamalla kohde ”{name}”."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Mount “{name}” to shrink it."
+msgstr "Pienennä liittämällä kohde ”{name}”."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Mount “{name}” to grow it."
+msgstr "Suurenna liittämällä kohde ”{name}”."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "{format} can't shrink."
+msgstr "Muotoa {format} ei voi pienentää."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "{format} can't grow."
+msgstr "Muotoa {format} ei voi suurentaa."
+
+#: src/dialogs/partition_plan.cpp src/dialogs/volume_actions.cpp
+msgid "The partition map holds no more partitions."
+msgstr "Osiokarttaan ei mahdu enempää osioita."
+
+#: src/dialogs/partition_plan.cpp
+msgid "Extended partitions and the partitions inside them can't be changed here."
+msgstr "Laajennettuja osioita ja niiden sisäisiä osioita ei voi muuttaa täällä."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "“{name}” is too small for {format}, which needs at least {size}."
+msgstr "Kohde ”{name}” on liian pieni muodolle {format}, joka tarvitsee vähintään {size}."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "“{name}” can't be resized."
+msgstr "Kohteen ”{name}” kokoa ei voi muuttaa."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "“{name}” can't be smaller than {size}."
+msgstr "Kohde ”{name}” ei voi olla pienempi kuin {size}."
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Unmount “{name}”"
+msgstr "Irrota kohde ”{name}”"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Lock “{name}”"
+msgstr "Lukitse kohde ”{name}”"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Delete “{name}”"
+msgstr "Poista kohde ”{name}”"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Shrink the filesystem of “{name}” to {size}"
+msgstr "Pienennä kohteen ”{name}” tiedostojärjestelmä kokoon {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Resize “{name}” to {size}"
+msgstr "Muuta kohteen ”{name}” kooksi {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Grow the filesystem of “{name}” to fill its partition"
+msgstr "Suurenna tiedostojärjestelmä täyttämään kohteen ”{name}” osio"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Create a {scheme} on “{name}”"
+msgstr "Luo osiointimalli {scheme} kohteeseen ”{name}”"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Erase “{name}” as encrypted {format}"
+msgstr "Tyhjennä kohde ”{name}” salattuna muodossa {format}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Erase “{name}” as {format}"
+msgstr "Tyhjennä kohde ”{name}” muodossa {format}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Create “{name}”, encrypted {format}, {size}"
+msgstr "Luo kohde ”{name}”, salattu {format}, {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Create “{name}”, {format}, {size}"
+msgstr "Luo kohde ”{name}”, {format}, {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Rename “{name}” to “{label}”"
+msgstr "Nimeä kohde ”{name}” uudelleen nimelle ”{label}”"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Unmounting “{name}”…"
+msgstr "Irrotetaan kohdetta ”{name}”…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Locking “{name}”…"
+msgstr "Lukitaan kohdetta ”{name}”…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Deleting “{name}”…"
+msgstr "Poistetaan kohdetta ”{name}”…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Resizing the filesystem of “{name}”…"
+msgstr "Muutetaan kohteen ”{name}” tiedostojärjestelmän kokoa…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Resizing “{name}”…"
+msgstr "Muutetaan kohteen ”{name}” kokoa…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Creating the partition map on “{name}”…"
+msgstr "Luodaan osiokarttaa kohteeseen ”{name}”…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Erasing “{name}”…"
+msgstr "Tyhjennetään kohdetta ”{name}”…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Creating “{name}”…"
+msgstr "Luodaan kohdetta ”{name}”…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Renaming “{name}”…"
+msgstr "Nimetään kohdetta ”{name}” uudelleen…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "“{name}” is no longer the one the changes were made for."
+msgstr "Kohde ”{name}” ei ole enää se, jota varten muutokset tehtiin."
+
+#: src/dialogs/plan_runner.cpp src/images/transfer.cpp
+msgid "The disk was removed or replaced by another."
+msgstr "Levy poistettiin tai korvattiin toisella."
+
+#: src/dialogs/rename.cpp
+msgid "Rename Volume"
+msgstr "Nimeä taltio uudelleen"
+
+#: src/dialogs/rename.cpp
+msgid "Rename"
+msgstr "Nimeä uudelleen"
+
+#: src/dialogs/rename.cpp
+#, python-brace-format
+msgid "{format} names have up to {n} characters and are kept in capitals."
+msgstr "Muodon {format} nimissä voi olla enintään {n} merkkiä, ja ne näytetään isoilla kirjaimilla."
+
+#: src/dialogs/rename.cpp
+#, python-brace-format
+msgid "{format} names have up to {n} characters."
+msgstr "Muodon {format} nimissä voi olla enintään {n} merkkiä."
+
+#: src/dialogs/rename.cpp
+msgid "The volume could not be renamed."
+msgstr "Taltiota ei voitu nimetä uudelleen."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Restore “{name}”"
+msgstr "Palauta kohde ”{name}”"
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Choose a volume, disk or disk image to copy onto “{name}”. Everything on “{name}” is erased and replaced with the copy."
+msgstr "Valitse taltio, levy tai levykuva kopioitavaksi kohteeseen ”{name}”. Kohteen ”{name}” sisältö tyhjennetään ja korvataan kopiolla."
+
+#: src/dialogs/restore.cpp
+msgid "Restore From"
+msgstr "Palautuksen lähde"
+
+#: src/dialogs/restore.cpp
+msgid "Image…"
+msgstr "Levykuva…"
+
+#: src/dialogs/restore.cpp
+msgid "Restore"
+msgstr "Palauta"
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "{name} ({device}, {size})"
+msgstr "{name} ({device}, {size})"
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "“{name}” is no longer there. Choose another source."
+msgstr "Kohdetta ”{name}” ei ole enää olemassa. Valitse toinen lähde."
+
+#: src/dialogs/restore.cpp
+msgid "Choose a disk image, or attach a disk to restore from."
+msgstr "Valitse levykuva tai liitä palautuksessa käytettävä levy."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Everything on “{target}” is replaced with the contents of “{source}”. This cannot be undone."
+msgstr "Kohteen ”{target}” sisältö korvataan kohteen ”{source}” sisällöllä. Tätä ei voi kumota."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "“{source}” is unmounted before it is read, and stays so afterwards."
+msgstr "Kohde ”{source}” irrotetaan ennen lukemista, ja se pysyy irrotettuna sen jälkeen."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Erase “{target}”?"
+msgstr "Tyhjennetäänkö kohde ”{target}”?"
+
+#: src/dialogs/restore.cpp
+msgid "Erase and Restore"
+msgstr "Tyhjennä ja palauta"
+
+#: src/dialogs/restore.cpp
+msgid "The restore could not start."
+msgstr "Palautusta ei voitu aloittaa."
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "S.M.A.R.T."
+msgstr "S.M.A.R.T."
+
+#: src/dialogs/smart.cpp
+#, python-brace-format
+msgid "The attributes could not be read: {message}"
+msgstr "Ominaisuuksia ei voitu lukea: {message}"
+
+#: src/dialogs/smart.cpp
+#, python-brace-format
+msgid "The self-test could not be started: {message}"
+msgstr "Itsetestiä ei voitu käynnistää: {message}"
+
+#: src/dialogs/smart.cpp
+msgid "Status"
+msgstr "Tila"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Temperature"
+msgstr "Lämpötila"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Powered On"
+msgstr "Käynnissä"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Bad Sectors"
+msgstr "Vialliset sektorit"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Critical Warnings"
+msgstr "Vakavat varoitukset"
+
+#: src/dialogs/smart.cpp
+msgid "Self-Test"
+msgstr "Itsetesti"
+
+#: src/dialogs/smart.cpp
+msgid "Last Read"
+msgstr "Viimeksi luettu"
+
+#: src/dialogs/smart.cpp
+msgid "Attributes"
+msgstr "Ominaisuudet"
+
+#: src/dialogs/smart.cpp
+#, python-brace-format
+msgid "Failing: {value}"
+msgstr "Vikaantumassa: {value}"
+
+#: src/dialogs/smart.cpp
+msgid "Health"
+msgstr "Kunto"
+
+#: src/dialogs/smart.cpp
+msgid "Run Self-Test"
+msgstr "Suorita itsetesti"
+
+#: src/dialogs/unlock.cpp
+msgid "Unlock Volume"
+msgstr "Avaa taltion lukitus"
+
+#: src/dialogs/unlock.cpp
+#, python-brace-format
+msgid "Enter the passphrase to unlock “{name}”."
+msgstr "Anna tunnuslause avataksesi kohteen ”{name}” lukituksen."
+
+#: src/dialogs/unlock.cpp
+msgid "Unlock"
+msgstr "Avaa lukitus"
+
+#: src/dialogs/unlock.cpp
+msgid "The passphrase is incorrect."
+msgstr "Tunnuslause on väärä."
+
+#: src/dialogs/unlock.cpp
+msgid "The volume could not be unlocked."
+msgstr "Taltion lukitusta ei voitu avata."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Up to {size} of free space, from {offset} into the disk."
+msgstr "Enintään {size} vapaata tilaa levyllä alkaen kohdasta {offset}."
+
+#: src/dialogs/volume_actions.cpp
+msgid "Add"
+msgstr "Lisää"
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "{format} needs at least {size}."
+msgstr "Muoto {format} vaatii vähintään {size}."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Added “{name}”."
+msgstr "”{name}” lisättiin."
+
+#: src/dialogs/volume_actions.cpp
+msgid "The partition could not be added."
+msgstr "Osiota ei voitu lisätä."
+
+#: src/dialogs/volume_actions.cpp
+msgid "Everything stored on the partition is deleted. This can't be undone."
+msgstr "Kaikki osiolle tallennettu poistetaan. Tätä ei voi kumota."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "“{name}”"
+msgstr "”{name}”"
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "The partitions in it, {names}, and everything stored on them are deleted. This can't be undone."
+msgstr "Sen osiot {names} ja kaikki niille tallennettu poistetaan. Tätä ei voi kumota."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Delete “{name}”?"
+msgstr "Poistetaanko ”{name}”?"
+
+#: src/dialogs/volume_actions.cpp
+msgid "Delete"
+msgstr "Poista"
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Deleted “{name}”."
+msgstr "”{name}” poistettiin."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "“{name}” could not be deleted."
+msgstr "Kohdetta ”{name}” ei voitu poistaa."
+
+#: src/dialogs/volume_format.cpp
+msgid "FAT32 (MS-DOS)"
+msgstr "FAT32 (MS-DOS)"
+
+#: src/dialogs/volume_format.cpp src/udisks/describe.cpp
+#: src/udisks/properties.cpp
+msgid "Swap"
+msgstr "Sivutus"
+
+#: src/dialogs/volume_format.cpp
+msgid "The name can't contain control characters."
+msgstr "Nimi ei voi sisältää ohjausmerkkejä."
+
+#: src/dialogs/volume_format.cpp
+msgid "FAT32 names can only use unaccented letters, digits and simple punctuation."
+msgstr "FAT32-nimissä voi käyttää vain aksentittomia kirjaimia, numeroita ja yksinkertaisia välimerkkejä."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "FAT32 names can't contain “{character}”."
+msgstr "FAT32-nimissä ei voi käyttää merkkiä ”{character}”."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "{format} names can have at most {count} characters."
+msgstr "Muodon {format} nimissä voi olla enintään {count} merkkiä."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "{format} names can have at most {count} bytes."
+msgstr "Muodon {format} nimissä voi olla enintään {count} tavua."
+
+#: src/dialogs/volume_format.cpp
+msgid "Checking for its tools…"
+msgstr "Tarkistetaan tarvittavia työkaluja…"
+
+#: src/dialogs/volume_format.cpp
+msgid "Its tools are not installed."
+msgstr "Sen työkaluja ei ole asennettu."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "Needs {tool}, which is not installed."
+msgstr "Vaatii työkalun {tool}, jota ei ole asennettu."
+
+#: src/images/copy.cpp
+#, python-brace-format
+msgid "The source could not be read: {reason}"
+msgstr "Lähdettä ei voitu lukea: {reason}"
+
+#: src/images/copy.cpp
+msgid "The destination is too small."
+msgstr "Kohde on liian pieni."
+
+#: src/images/copy.cpp
+#, python-brace-format
+msgid "The destination could not be written: {reason}"
+msgstr "Kohteeseen ei voitu kirjoittaa: {reason}"
+
+#: src/images/copy.cpp
+msgid "The source ended before all of it was read."
+msgstr "Lähde päättyi ennen kuin se oli kokonaan luettu."
+
+#: src/images/copy.cpp
+#, python-brace-format
+msgid "The data could not be saved on the destination: {reason}"
+msgstr "Tietoja ei voitu tallentaa kohteeseen: {reason}"
+
+#: src/images/imagefile.cpp
+msgid "There is not enough free space for an image of that size."
+msgstr "Näin suurelle levykuvalle ei ole tarpeeksi vapaata tilaa."
+
+#: src/images/imagefile.cpp
+msgid "A file with that name already exists."
+msgstr "Samanniminen tiedosto on jo olemassa."
+
+#: src/images/imagefile.cpp
+#, python-brace-format
+msgid "The file could not be created: {reason}"
+msgstr "Tiedostoa ei voitu luoda: {reason}"
+
+#: src/images/imagefile.cpp
+msgid "The file is too large for the disk it is on."
+msgstr "Tiedosto on liian suuri levylle, jolla se sijaitsee."
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "{copied} of {total}"
+msgstr "{copied}/{total}"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "{size}/s"
+msgstr "{size}/s"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "About {n} second left"
+msgid_plural "About {n} seconds left"
+msgstr[0] "Noin {n} sekunti jäljellä"
+msgstr[1] "Noin {n} sekuntia jäljellä"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "About {n} minute left"
+msgid_plural "About {n} minutes left"
+msgstr[0] "Noin {n} minuutti jäljellä"
+msgstr[1] "Noin {n} minuuttia jäljellä"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "About {n} hour left"
+msgid_plural "About {n} hours left"
+msgstr[0] "Noin {n} tunti jäljellä"
+msgstr[1] "Noin {n} tuntia jäljellä"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "{amount} ({rate})"
+msgstr "{amount} ({rate})"
+
+#: src/images/transfer.cpp
+msgid "The destination is no longer there."
+msgstr "Kohdetta ei ole enää olemassa."
+
+#: src/images/transfer.cpp
+msgid "A volume cannot be restored from itself."
+msgstr "Taltiota ei voi palauttaa itsestään."
+
+#: src/images/transfer.cpp
+msgid "The source and the destination overlap: one lies inside the other."
+msgstr "Lähde ja kohde ovat päällekkäisiä: toinen sijaitsee toisen sisällä."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The file is compressed ({format}). Decompress it first."
+msgstr "Tiedosto on pakattu ({format}). Pura se ensin."
+
+#: src/images/transfer.cpp
+msgid "A disk image cannot be restored onto itself."
+msgstr "Levykuvaa ei voi palauttaa itseensä."
+
+#: src/images/transfer.cpp
+msgid "The disk image is attached and mounted. Eject it first."
+msgstr "Levykuva on liitetty ja käytössä. Poista se ensin asemasta."
+
+#: src/images/transfer.cpp
+msgid "The source could not be read."
+msgstr "Lähdettä ei voitu lukea."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The source ({source}) is larger than the destination ({destination})."
+msgstr "Lähde ({source}) on suurempi kuin kohde ({destination})."
+
+#: src/images/transfer.cpp
+msgid "The source is empty."
+msgstr "Lähde on tyhjä."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The source could not be opened: {reason}"
+msgstr "Lähdettä ei voitu avata: {reason}"
+
+#: src/images/transfer.cpp
+msgid "The source could not be opened."
+msgstr "Lähdettä ei voitu avata."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The destination could not be opened: {reason}"
+msgstr "Kohdetta ei voitu avata: {reason}"
+
+#: src/images/transfer.cpp
+msgid "The destination could not be opened."
+msgstr "Kohdetta ei voitu avata."
+
+#: src/udisks/describe.cpp
+msgid "GUID Partition Map"
+msgstr "GUID-osiokartta"
+
+#: src/udisks/describe.cpp
+msgid "Master Boot Record"
+msgstr "Master Boot Record"
+
+#. TRANSLATORS: a disk without a model name, such as "16 GB Disk".
+#: src/udisks/describe.cpp
+#, python-brace-format
+msgid "{size} Disk"
+msgstr "{size} levy"
+
+#: src/udisks/describe.cpp src/udisks/properties.cpp
+#: src/views/detailcontent.cpp
+msgid "Extended Partition"
+msgstr "Laajennettu osio"
+
+#. TRANSLATORS: a volume without a label, named by its size, such as "16 GB Volume".
+#: src/udisks/describe.cpp
+#, python-brace-format
+msgid "{size} Encrypted Volume"
+msgstr "{size} salattu taltio"
+
+#: src/udisks/describe.cpp
+#, python-brace-format
+msgid "{size} Volume"
+msgstr "{size} taltio"
+
+#: src/udisks/describe.cpp src/udisks/properties.cpp
+msgid "SD Card"
+msgstr "SD-kortti"
+
+#: src/udisks/describe.cpp src/udisks/properties.cpp
+#: src/views/detailcontent.cpp
+msgid "Disk Image"
+msgstr "Levykuva"
+
+#: src/udisks/guard.cpp
+msgid "The device is no longer available."
+msgstr "Laite ei ole enää käytettävissä."
+
+#: src/udisks/guard.cpp
+msgid "The disks of the running system could not be found."
+msgstr "Käynnissä olevan järjestelmän levyjä ei löytynyt."
+
+#: src/udisks/guard.cpp
+msgid "The volume holds the running system."
+msgstr "Taltio sisältää käynnissä olevan järjestelmän."
+
+#: src/udisks/guard.cpp
+msgid "The disk holds the running system."
+msgstr "Levy sisältää käynnissä olevan järjestelmän."
+
+#: src/udisks/operations.cpp
+msgid "Another operation on this disk is in progress."
+msgstr "Tällä levyllä on käynnissä toinen toiminto."
+
+#: src/udisks/operations.cpp
+msgid "The disk is no longer available."
+msgstr "Levy ei ole enää käytettävissä."
+
+#: src/udisks/operations.cpp
+msgid "The disk cannot be ejected."
+msgstr "Levyä ei voi poistaa asemasta."
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{n} byte"
+msgid_plural "{n} bytes"
+msgstr[0] "{n} tavu"
+msgstr[1] "{n} tavua"
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{size} ({bytes})"
+msgstr "{size} ({bytes})"
+
+#: src/udisks/properties.cpp
+msgid "EFI System"
+msgstr "EFI-järjestelmä"
+
+#: src/udisks/properties.cpp
+msgid "BIOS Boot"
+msgstr "BIOS-käynnistys"
+
+#: src/udisks/properties.cpp
+msgid "Linux Filesystem"
+msgstr "Linux-tiedostojärjestelmä"
+
+#: src/udisks/properties.cpp
+msgid "Linux Root (x86-64)"
+msgstr "Linux-juuriosio (x86-64)"
+
+#: src/udisks/properties.cpp
+msgid "Linux Root (ARM64)"
+msgstr "Linux-juuriosio (ARM64)"
+
+#: src/udisks/properties.cpp
+msgid "Linux Home"
+msgstr "Linux-kotikansio"
+
+#: src/udisks/properties.cpp
+msgid "Linux Extended Boot"
+msgstr "Linux-laajennettu käynnistysosio"
+
+#: src/udisks/properties.cpp
+msgid "Linux Swap"
+msgstr "Linux-sivutusosio"
+
+#: src/udisks/properties.cpp
+msgid "Linux LVM"
+msgstr "Linux LVM"
+
+#: src/udisks/properties.cpp
+msgid "Linux RAID"
+msgstr "Linux RAID"
+
+#: src/udisks/properties.cpp
+msgid "Linux LUKS"
+msgstr "Linux LUKS"
+
+#: src/udisks/properties.cpp
+msgid "Microsoft Basic Data"
+msgstr "Microsoft-perustiedot"
+
+#: src/udisks/properties.cpp
+msgid "Microsoft Reserved"
+msgstr "Microsoft-varattu"
+
+#: src/udisks/properties.cpp
+msgid "Windows Recovery"
+msgstr "Windows-palautus"
+
+#: src/udisks/properties.cpp
+msgid "Apple HFS+"
+msgstr "Apple HFS+"
+
+#: src/udisks/properties.cpp
+msgid "Apple APFS"
+msgstr "Apple APFS"
+
+#: src/udisks/properties.cpp
+msgid "FAT12"
+msgstr "FAT12"
+
+#: src/udisks/properties.cpp
+msgid "FAT16"
+msgstr "FAT16"
+
+#: src/udisks/properties.cpp
+msgid "Extended"
+msgstr "Laajennettu"
+
+#: src/udisks/properties.cpp
+msgid "NTFS or exFAT"
+msgstr "NTFS tai exFAT"
+
+#: src/udisks/properties.cpp
+msgid "FAT32"
+msgstr "FAT32"
+
+#: src/udisks/properties.cpp
+msgid "FAT32 (LBA)"
+msgstr "FAT32 (LBA)"
+
+#: src/udisks/properties.cpp
+msgid "FAT16 (LBA)"
+msgstr "FAT16 (LBA)"
+
+#: src/udisks/properties.cpp
+msgid "Extended (LBA)"
+msgstr "Laajennettu (LBA)"
+
+#: src/udisks/properties.cpp
+msgid "Linux"
+msgstr "Linux"
+
+#: src/udisks/properties.cpp
+msgid "Linux Extended"
+msgstr "Linux-laajennettu"
+
+#: src/udisks/properties.cpp
+msgid "Non-Filesystem Data"
+msgstr "Tiedostojärjestelmätön data"
+
+#: src/udisks/properties.cpp
+msgid "GPT Protective"
+msgstr "GPT-suojausosio"
+
+#: src/udisks/properties.cpp
+msgid "Bootable"
+msgstr "Käynnistettävä"
+
+#: src/udisks/properties.cpp
+msgctxt "partition flag"
+msgid "Required"
+msgstr "Pakollinen"
+
+#: src/udisks/properties.cpp
+msgid "Ignored by Firmware"
+msgstr "Laiteohjelmisto ohittaa"
+
+#: src/udisks/properties.cpp
+msgid "Legacy BIOS Bootable"
+msgstr "Vanhan BIOSin käynnistysosio"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Read Only"
+msgstr "Vain luku"
+
+#: src/udisks/properties.cpp
+msgid "Hidden"
+msgstr "Piilotettu"
+
+#: src/udisks/properties.cpp
+msgid "No Automount"
+msgstr "Ei automaattista liittämistä"
+
+#: src/udisks/properties.cpp
+msgid "Acoustic Management Enabled"
+msgstr "Akustinen hallinta käytössä"
+
+#: src/udisks/properties.cpp
+msgid "Acoustic Management Supported"
+msgstr "Akustista hallintaa tuetaan"
+
+#: src/udisks/properties.cpp
+msgid "Acoustic Management Recommended Value"
+msgstr "Akustisen hallinnan suositeltu arvo"
+
+#: src/udisks/properties.cpp
+msgid "Active"
+msgstr "Aktiivinen"
+
+#: src/udisks/properties.cpp
+msgid "Power Management (APM) Enabled"
+msgstr "Virranhallinta (APM) käytössä"
+
+#: src/udisks/properties.cpp
+msgid "Power Management (APM) Supported"
+msgstr "Virranhallintaa (APM) tuetaan"
+
+#: src/udisks/properties.cpp
+msgid "Detaches When Unused"
+msgstr "Irrotetaan, kun ei käytössä"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Image File"
+msgstr "Levykuvatiedosto"
+
+#: src/udisks/properties.cpp
+msgid "Can Power Off"
+msgstr "Voidaan sammuttaa"
+
+#: src/udisks/properties.cpp
+msgid "Unlocked Configuration"
+msgstr "Lukitsematon määritys"
+
+#: src/udisks/properties.cpp
+msgid "Unlocked Device"
+msgstr "Lukitsematon laite"
+
+#: src/udisks/properties.cpp
+msgid "Configuration"
+msgstr "Määritys"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Connection"
+msgstr "Yhteys"
+
+#: src/udisks/properties.cpp
+msgid "Controller ID"
+msgstr "Ohjaimen tunnus"
+
+#: src/udisks/properties.cpp
+msgid "Encrypted Device"
+msgstr "Salattu laite"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Device"
+msgstr "Laite"
+
+#: src/udisks/properties.cpp
+msgid "Device Number"
+msgstr "Laitenumero"
+
+#: src/udisks/properties.cpp
+msgid "Drive"
+msgstr "Asema"
+
+#: src/udisks/properties.cpp
+msgid "Ejectable"
+msgstr "Poistettavissa"
+
+#: src/udisks/properties.cpp
+msgid "FRU GUID"
+msgstr "FRU-GUID"
+
+#: src/udisks/properties.cpp
+msgid "Flags"
+msgstr "Liput"
+
+#: src/udisks/properties.cpp
+msgid "Mounts Automatically"
+msgstr "Liitetään automaattisesti"
+
+#: src/udisks/properties.cpp
+msgid "Icon"
+msgstr "Kuvake"
+
+#: src/udisks/properties.cpp
+msgid "Hidden from Users"
+msgstr "Piilotettu käyttäjiltä"
+
+#: src/udisks/properties.cpp
+msgid "Suggested Name"
+msgstr "Ehdotettu nimi"
+
+#: src/udisks/properties.cpp
+msgid "Partitionable"
+msgstr "Osioitavissa"
+
+#: src/udisks/properties.cpp
+msgid "Symbolic Icon"
+msgstr "Symbolinen kuvake"
+
+#: src/udisks/properties.cpp
+msgid "System Device"
+msgstr "Järjestelmälaite"
+
+#: src/udisks/properties.cpp
+msgid "Identifier"
+msgstr "Tunniste"
+
+#: src/udisks/properties.cpp
+msgid "Label"
+msgstr "Nimiö"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "UUID"
+msgstr "UUID"
+
+#: src/udisks/properties.cpp
+msgid "Contents"
+msgstr "Sisältö"
+
+#: src/udisks/properties.cpp
+msgid "Format Version"
+msgstr "Muotoversio"
+
+#: src/udisks/properties.cpp
+msgid "Logical Partition"
+msgstr "Looginen osio"
+
+#: src/udisks/properties.cpp
+msgid "RAID Array"
+msgstr "RAID-ryhmä"
+
+#: src/udisks/properties.cpp
+msgid "RAID Member Of"
+msgstr "RAID-jäsen"
+
+#: src/udisks/properties.cpp
+msgid "Media"
+msgstr "Tietoväline"
+
+#: src/udisks/properties.cpp
+msgid "Media Present"
+msgstr "Tietoväline paikallaan"
+
+#: src/udisks/properties.cpp
+msgid "Media Change Detected"
+msgstr "Tietovälineen vaihto havaittu"
+
+#: src/udisks/properties.cpp
+msgid "Compatible Media"
+msgstr "Yhteensopivat tietovälineet"
+
+#: src/udisks/properties.cpp
+msgid "Removable Media"
+msgstr "Irrotettava tietoväline"
+
+#: src/udisks/properties.cpp
+msgid "Header Size"
+msgstr "Otsakkeen koko"
+
+#: src/udisks/properties.cpp
+msgid "Model"
+msgstr "Malli"
+
+#: src/udisks/properties.cpp
+msgid "Mount Points"
+msgstr "Liitospisteet"
+
+#: src/udisks/properties.cpp
+msgid "NVMe Version"
+msgstr "NVMe-versio"
+
+#: src/udisks/properties.cpp
+msgid "Number"
+msgstr "Numero"
+
+#: src/udisks/properties.cpp
+msgid "Offset"
+msgstr "Siirtymä"
+
+#: src/udisks/properties.cpp
+msgid "Optical"
+msgstr "Optinen"
+
+#: src/udisks/properties.cpp
+msgid "Blank Disc"
+msgstr "Tyhjä levy"
+
+#: src/udisks/properties.cpp
+msgid "Audio Tracks"
+msgstr "Ääniraidat"
+
+#: src/udisks/properties.cpp
+msgid "Data Tracks"
+msgstr "Dataraidat"
+
+#: src/udisks/properties.cpp
+msgid "Sessions"
+msgstr "Istunnot"
+
+#: src/udisks/properties.cpp
+msgid "Tracks"
+msgstr "Raidat"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Partitions"
+msgstr "Osiot"
+
+#: src/udisks/properties.cpp
+msgid "Power Management Enabled"
+msgstr "Virranhallinta käytössä"
+
+#: src/udisks/properties.cpp
+msgid "Power Management Supported"
+msgstr "Virranhallintaa tuetaan"
+
+#: src/udisks/properties.cpp
+msgid "Preferred Device"
+msgstr "Ensisijainen laite"
+
+#: src/udisks/properties.cpp
+msgid "Read-Ahead Enabled"
+msgstr "Esiluku käytössä"
+
+#: src/udisks/properties.cpp
+msgid "Read-Ahead Supported"
+msgstr "Esilukua tuetaan"
+
+#: src/udisks/properties.cpp
+msgid "Removable"
+msgstr "Irrotettava"
+
+#: src/udisks/properties.cpp
+msgid "Firmware Revision"
+msgstr "Laiteohjelmiston versio"
+
+#: src/udisks/properties.cpp
+msgid "Rotation Rate"
+msgstr "Pyörimisnopeus"
+
+#: src/udisks/properties.cpp
+msgid "Sanitize Remaining"
+msgstr "Tyhjennystä jäljellä"
+
+#: src/udisks/properties.cpp
+msgid "Sanitize Status"
+msgstr "Tyhjennyksen tila"
+
+#: src/udisks/properties.cpp
+msgid "Seat"
+msgstr "Istuin"
+
+#: src/udisks/properties.cpp
+msgid "Enhanced Secure Erase Time"
+msgstr "Parannetun suojatun tyhjennyksen kesto"
+
+#: src/udisks/properties.cpp
+msgid "Secure Erase Time"
+msgstr "Suojatun tyhjennyksen kesto"
+
+#: src/udisks/properties.cpp
+msgid "Security Frozen"
+msgstr "Suojaus jäädytetty"
+
+#: src/udisks/properties.cpp
+msgid "Serial Number"
+msgstr "Sarjanumero"
+
+#: src/udisks/properties.cpp
+msgid "Attached by User"
+msgstr "Käyttäjän liittämä"
+
+#: src/udisks/properties.cpp
+msgid "Sibling Identifier"
+msgstr "Vastaavan laitteen tunniste"
+
+#: src/udisks/properties.cpp
+msgid "S.M.A.R.T. Enabled"
+msgstr "S.M.A.R.T. käytössä"
+
+#: src/udisks/properties.cpp
+msgid "Predicts Failure"
+msgstr "Ennustaa vikaa"
+
+#: src/udisks/properties.cpp
+msgid "Attributes Failed in the Past"
+msgstr "Ominaisuudet ovat aiemmin epäonnistuneet"
+
+#: src/udisks/properties.cpp
+msgid "Attributes Failing"
+msgstr "Ominaisuudet vikaantuvat"
+
+#: src/udisks/properties.cpp
+msgid "Self-Test Remaining"
+msgstr "Itsetestiä jäljellä"
+
+#: src/udisks/properties.cpp
+msgid "Last Self-Test"
+msgstr "Viimeisin itsetesti"
+
+#: src/udisks/properties.cpp
+msgid "S.M.A.R.T. Supported"
+msgstr "S.M.A.R.T.-tuki"
+
+#: src/udisks/properties.cpp
+msgid "S.M.A.R.T. Read"
+msgstr "S.M.A.R.T.-luku"
+
+#: src/udisks/properties.cpp
+msgid "Sort Key"
+msgstr "Lajitteluavain"
+
+#: src/udisks/properties.cpp
+msgid "State"
+msgstr "Tila"
+
+#: src/udisks/properties.cpp
+msgid "Subsystem NQN"
+msgstr "Alijärjestelmän NQN"
+
+#: src/udisks/properties.cpp
+msgid "Links"
+msgstr "Linkit"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Partition Map"
+msgstr "Osiokartta"
+
+#: src/udisks/properties.cpp
+msgid "Detected"
+msgstr "Havaittu"
+
+#: src/udisks/properties.cpp
+msgid "Media Detected"
+msgstr "Tietoväline havaittu"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Type"
+msgstr "Tyyppi"
+
+#: src/udisks/properties.cpp
+msgid "Unallocated Capacity"
+msgstr "Varaamaton kapasiteetti"
+
+#: src/udisks/properties.cpp
+msgid "Mount Options"
+msgstr "Liitosasetukset"
+
+#: src/udisks/properties.cpp
+msgid "Vendor"
+msgstr "Valmistaja"
+
+#: src/udisks/properties.cpp
+msgid "World Wide Name"
+msgstr "Maailmanlaajuinen nimi"
+
+#: src/udisks/properties.cpp
+msgid "Write Cache Enabled"
+msgstr "Kirjoitusvälimuisti käytössä"
+
+#: src/udisks/properties.cpp
+msgid "Write Cache Supported"
+msgstr "Kirjoitusvälimuistia tuetaan"
+
+#: src/udisks/properties.cpp
+msgid "NVMe Controller"
+msgstr "NVMe-ohjain"
+
+#: src/udisks/properties.cpp
+msgid "Block Device"
+msgstr "Lohkolaite"
+
+#: src/udisks/properties.cpp
+msgid "File System"
+msgstr "Tiedostojärjestelmä"
+
+#: src/udisks/properties.cpp
+msgid "Yes"
+msgstr "Kyllä"
+
+#: src/udisks/properties.cpp
+msgid "No"
+msgstr "Ei"
+
+#: src/udisks/properties.cpp
+msgid "Never"
+msgstr "Ei koskaan"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Solid State"
+msgstr "SSD"
+
+#: src/udisks/properties.cpp
+msgid "Unknown"
+msgstr "Tuntematon"
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{n} RPM"
+msgstr "{n} kierr./min"
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{name} ({type})"
+msgstr "{name} ({type})"
+
+#: src/udisks/properties.cpp
+msgid "Unlocked Block Device"
+msgstr "Lukitsematon lohkolaite"
+
+#: src/udisks/smart.cpp
+msgid "Not Supported"
+msgstr "Ei tuettu"
+
+#: src/udisks/smart.cpp
+msgid "Verified"
+msgstr "Vahvistettu"
+
+#: src/udisks/smart.cpp
+msgid "Failing"
+msgstr "Vikaantumassa"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} °C"
+msgstr "{n} °C"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} hour"
+msgid_plural "{n} hours"
+msgstr[0] "{n} tunti"
+msgstr[1] "{n} tuntia"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} day"
+msgid_plural "{n} days"
+msgstr[0] "{n} päivä"
+msgstr[1] "{n} päivää"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{days} ({hours})"
+msgstr "{days} ({hours})"
+
+#: src/udisks/smart.cpp
+msgid "In progress"
+msgstr "Käynnissä"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "In progress, {n}% left"
+msgstr "Käynnissä, {n} % jäljellä"
+
+#: src/udisks/smart.cpp
+msgid "Completed without error"
+msgstr "Valmis ilman virheitä"
+
+#: src/udisks/smart.cpp
+msgid "Aborted"
+msgstr "Keskeytetty"
+
+#: src/udisks/smart.cpp
+msgid "Interrupted by a reset"
+msgstr "Nollaus keskeytti"
+
+#: src/udisks/smart.cpp
+msgid "Failed: electrical error"
+msgstr "Epäonnistui: sähkövika"
+
+#: src/udisks/smart.cpp
+msgid "Failed: servo error"
+msgstr "Epäonnistui: servovika"
+
+#: src/udisks/smart.cpp
+msgid "Failed: read error"
+msgstr "Epäonnistui: lukuvirhe"
+
+#: src/udisks/smart.cpp
+msgid "Failed: damage found"
+msgstr "Epäonnistui: vaurio löytyi"
+
+#: src/udisks/smart.cpp
+msgid "Failed"
+msgstr "Epäonnistui"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "Attribute {n}"
+msgstr "Ominaisuus {n}"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} ms"
+msgstr "{n} ms"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} sector"
+msgid_plural "{n} sectors"
+msgstr[0] "{n} sektori"
+msgstr[1] "{n} sektoria"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} minuutti"
+msgstr[1] "{n} minuuttia"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{value} (threshold {threshold})"
+msgstr "{value} (raja-arvo {threshold})"
+
+#: src/udisks/smart.cpp
+msgid "Available Spare"
+msgstr "Käytettävissä oleva varatila"
+
+#: src/udisks/smart.cpp
+msgid "Wear"
+msgstr "Kuluminen"
+
+#: src/udisks/smart.cpp
+msgid "Data Read"
+msgstr "Luettu data"
+
+#: src/udisks/smart.cpp
+msgid "Data Written"
+msgstr "Kirjoitettu data"
+
+#: src/udisks/smart.cpp
+msgid "Busy Time"
+msgstr "Varattu aika"
+
+#: src/udisks/smart.cpp
+msgid "Power Cycles"
+msgstr "Käynnistyskerrat"
+
+#: src/udisks/smart.cpp
+msgid "Unsafe Shutdowns"
+msgstr "Virheelliset sammutukset"
+
+#: src/udisks/smart.cpp
+msgid "Media Errors"
+msgstr "Tietovälinevirheet"
+
+#: src/udisks/smart.cpp
+msgid "Error Log Entries"
+msgstr "Virhelokin merkinnät"
+
+#: src/udisks/smart.cpp
+msgid "Warning Temperature"
+msgstr "Varoituslämpötila"
+
+#: src/udisks/smart.cpp
+msgid "Critical Temperature"
+msgstr "Kriittinen lämpötila"
+
+#: src/udisks/smart.cpp
+msgid "Time Above Warning"
+msgstr "Aika varoitusrajan yläpuolella"
+
+#: src/udisks/smart.cpp
+msgid "Time Above Critical"
+msgstr "Aika kriittisen rajan yläpuolella"
+
+#: src/views/detail.cpp
+msgid "No Disks"
+msgstr "Ei levyjä"
+
+#: src/views/detail.cpp
+msgid "Disks, volumes and disk images show here when they are attached."
+msgstr "Levyt, taltiot ja levykuvat näkyvät täällä, kun ne liitetään."
+
+#: src/views/detailcards.cpp
+#, python-brace-format
+msgid "{percent}%"
+msgstr "{percent} %"
+
+#: src/views/detailcontent.cpp
+msgid "Erasing"
+msgstr "Tyhjennetään"
+
+#: src/views/detailcontent.cpp
+msgid "Checking"
+msgstr "Tarkistetaan"
+
+#: src/views/detailcontent.cpp
+msgid "Repairing"
+msgstr "Korjataan"
+
+#: src/views/detailcontent.cpp
+msgid "Resizing"
+msgstr "Muutetaan kokoa"
+
+#: src/views/detailcontent.cpp
+msgid "Mounting"
+msgstr "Liitetään"
+
+#: src/views/detailcontent.cpp
+msgid "Unmounting"
+msgstr "Irrotetaan"
+
+#: src/views/detailcontent.cpp
+msgid "Adding a partition"
+msgstr "Lisätään osiota"
+
+#: src/views/detailcontent.cpp
+msgid "Deleting a partition"
+msgstr "Poistetaan osiota"
+
+#: src/views/detailcontent.cpp
+msgid "Changing the partition"
+msgstr "Muutetaan osiota"
+
+#: src/views/detailcontent.cpp
+msgid "Unlocking"
+msgstr "Avataan lukitusta"
+
+#: src/views/detailcontent.cpp
+msgid "Locking"
+msgstr "Lukitaan"
+
+#: src/views/detailcontent.cpp
+msgid "Ejecting"
+msgstr "Poistetaan asemasta"
+
+#: src/views/detailcontent.cpp
+msgid "Powering off"
+msgstr "Sammutetaan"
+
+#: src/views/detailcontent.cpp
+msgid "Running a self-test"
+msgstr "Suoritetaan itsetestiä"
+
+#: src/views/detailcontent.cpp
+msgid "Attaching"
+msgstr "Liitetään"
+
+#: src/views/detailcontent.cpp
+msgid "Working"
+msgstr "Käsitellään"
+
+#: src/views/detailcontent.cpp src/views/sidebar.cpp
+msgid "External"
+msgstr "Ulkoinen"
+
+#: src/views/detailcontent.cpp src/views/sidebar.cpp
+msgid "Internal"
+msgstr "Sisäinen"
+
+#: src/views/detailcontent.cpp
+msgid "Optical Disc"
+msgstr "Optinen levy"
+
+#: src/views/detailcontent.cpp
+msgid "Flash Memory"
+msgstr "Flash-muisti"
+
+#: src/views/detailcontent.cpp
+msgid "Hard Disk"
+msgstr "Kiintolevy"
+
+#. TRANSLATORS: an encrypted volume that is locked, such as "LUKS (Locked)".
+#: src/views/detailcontent.cpp
+#, python-brace-format
+msgid "{type} (Locked)"
+msgstr "{type} (lukittu)"
+
+#. TRANSLATORS: an unlocked encrypted volume, such as "ext4 (Encrypted)".
+#: src/views/detailcontent.cpp
+#, python-brace-format
+msgid "{type} (Encrypted)"
+msgstr "{type} (salattu)"
+
+#: src/views/detailcontent.cpp
+msgid "Free"
+msgstr "Vapaa"
+
+#: src/views/detailcontent.cpp
+msgid "Location"
+msgstr "Sijainti"
+
+#: src/views/detailcontent.cpp
+msgid "Capacity"
+msgstr "Kapasiteetti"
+
+#: src/views/detailcontent.cpp
+msgid "S.M.A.R.T. Status"
+msgstr "S.M.A.R.T.-tila"
+
+#: src/views/detailcontent.cpp
+msgid "Access"
+msgstr "Käyttöoikeus"
+
+#: src/views/detailcontent.cpp
+msgid "Used"
+msgstr "Käytetty"
+
+#: src/views/detailcontent.cpp
+msgid "Other"
+msgstr "Muu"
+
+#: src/views/detailcontent.cpp
+msgid "Mount Point"
+msgstr "Liitospiste"
+
+#: src/views/detailcontent.cpp
+msgid "Not Mounted"
+msgstr "Ei liitetty"
+
+#: src/views/detailcontent.cpp
+msgid "Available"
+msgstr "Käytettävissä"
+
+#: src/views/detailcontent.cpp
+msgid "Owner"
+msgstr "Omistaja"
+
+#: src/views/diskwindow.cpp src/views/toolbar.cpp cutefish-disk-utility.desktop
+msgid "Disk Utility"
+msgstr "Levytyökalu"
+
+#: src/views/diskwindow.cpp
+msgid "The operation was refused."
+msgstr "Toiminto evättiin."
+
+#: src/views/diskwindow.cpp
+msgid "Show Only Volumes"
+msgstr "Näytä vain taltiot"
+
+#: src/views/diskwindow.cpp
+msgid "Show All Devices"
+msgstr "Näytä kaikki laitteet"
+
+#: src/views/diskwindow.cpp
+msgid "An operation is in progress."
+msgstr "Toiminto on käynnissä."
+
+#: src/views/diskwindow.cpp
+msgid "Quitting now stops it partway, which can leave the disk unusable. Wait until it is done."
+msgstr "Lopettaminen nyt pysäyttää toiminnon kesken ja voi tehdä levystä käyttökelvottoman. Odota, kunnes toiminto on valmis."
+
+#: src/views/diskwindow.cpp
+msgid "Keep Running"
+msgstr "Jatka käyttöä"
+
+#: src/views/diskwindow.cpp
+msgid "Quit Anyway"
+msgstr "Lopeta silti"
+
+#: src/views/diskwindow.cpp
+msgid "OK"
+msgstr "OK"
+
+#: src/views/diskwindow.cpp
+msgid "Erases, partitions, checks and images the disks of your computer."
+msgstr "Tyhjentää, osioi, tarkistaa ja kuvaa tietokoneesi levyjä."
+
+#: src/views/diskwindow.cpp
+msgid "About Disk Utility"
+msgstr "Tietoja Levytyökalu-sovelluksesta"
+
+#: src/views/diskwindow.cpp
+msgid "Hide Disk Utility"
+msgstr "Kätke Levytyökalu"
+
+#: src/views/diskwindow.cpp
+msgid "Quit Disk Utility"
+msgstr "Lopeta Levytyökalu"
+
+#: src/views/diskwindow.cpp
+msgid "File"
+msgstr "Tiedosto"
+
+#: src/views/diskwindow.cpp
+msgid "New Image"
+msgstr "Uusi levykuva"
+
+#: src/views/diskwindow.cpp
+msgid "Close Window"
+msgstr "Sulje ikkuna"
+
+#: src/views/diskwindow.cpp
+msgid "Edit"
+msgstr "Muokkaa"
+
+#: src/views/diskwindow.cpp
+msgid "Window"
+msgstr "Ikkuna"
+
+#: src/views/diskwindow.cpp
+msgid "Minimize"
+msgstr "Pienennä"
+
+#: src/views/diskwindow.cpp
+msgid "Zoom"
+msgstr "Zoomaa"
+
+#: cutefish-disk-utility.desktop
+msgid "Manage disks, volumes and disk images"
+msgstr "Hallitse levyjä, taltioita ja levykuvia"
+
+#: cutefish-disk-utility.desktop
+msgid "Disk;Drive;Volume;Partition;Format;Erase;Mount;Image;ISO;USB;"
+msgstr "Levy;Asema;Taltio;Osio;Alusta;Tyhjennä;Liitä;Levykuva;ISO;USB;"
