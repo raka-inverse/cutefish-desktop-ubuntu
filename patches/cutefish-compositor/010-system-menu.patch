@@ -1,0 +1,25 @@
+--- a/src/shell/menubar/app_menus_model.cpp
++++ b/src/shell/menubar/app_menus_model.cpp
+@@ -11,6 +11,7 @@
+ #include "compositor/menu_model.h"
+ #include "compositor/surface.h"
+ #include "shell/common/task_windows.h"
++#include "shell/common/app_launcher.h"
+ #include "input/drag.h"
+ #include "input/seat.h"
+ #include "shell/shell.h"
+@@ -106,8 +107,13 @@
+ {
+     ui::Menu &menu = *m_userMenu;
+     Shell *shell = m_shell;
+-    menu.addItem(tr("About"), [shell] { shell->openSettings({"-m", "about"}); });
++    menu.addItem(tr("About Computer"), [shell] { shell->openSettings({"--about-computer"}); });
+     menu.addItem(tr("Settings"), [shell] { shell->openSettings(); });
++    menu.addItem(tr("Software Update"), [shell] { shell->openSettings({"-m", "softwareupdate"}); });
++    menu.addSeparator();
++    menu.addItem(tr("System Monitor"), [shell] {
++        shell->launcher().launchCommand({"cutefish-system-monitor"}, {}, "cutefish-system-monitor");
++    });
+     menu.addSeparator();
+     PowerActions *power = m_power;
+     menu.addItem(tr("Suspend"), [power] {

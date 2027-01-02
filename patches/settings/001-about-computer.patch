@@ -1,0 +1,276 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -108,6 +108,9 @@
+ 
+ add_executable(${PROJECT_NAME} src/main.cpp)
+ target_link_libraries(${PROJECT_NAME} PRIVATE settings-ui)
++if("about" IN_LIST SETTINGS_BUILT_PAGES)
++    target_compile_definitions(${PROJECT_NAME} PRIVATE CUTEFISH_SETTINGS_HAS_ABOUT=1)
++endif()
+ 
+ install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+ install(DIRECTORY src/images/ DESTINATION ${SETTINGS_DATA_DIR}/images)
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -8,6 +8,9 @@
+ #include "base/i18n.h"
+ #include "ui/application.h"
+ #include "window/options.h"
++#ifdef CUTEFISH_SETTINGS_HAS_ABOUT
++#include "pages/about/aboutcomputer.h"
++#endif
+ #include "window/settingswindow.h"
+ 
+ using namespace cutefish;
+@@ -22,6 +25,9 @@
+            "\n"
+            "Options:\n"
+            "  -h, --help                     Displays help on commandline options.\n"
++#ifdef CUTEFISH_SETTINGS_HAS_ABOUT
++           "  --about-computer               Show a compact computer summary\n"
++#endif
+            "  -m <module>                    Switch to module\n"
+            "  --join-wifi <access point>     Join the Wi-Fi network of an access point\n"
+            "  --mock-network                 Show sample network data\n"
+@@ -33,6 +39,9 @@
+ int main(int argc, char** argv)
+ {
+     std::string module;
++#ifdef CUTEFISH_SETTINGS_HAS_ABOUT
++    bool aboutComputer = false;
++#endif
+     // The menu bar's way to an enterprise network: the user name is asked for here.
+     std::string accessPoint;
+     settings::Options options;
+@@ -56,6 +65,10 @@
+         if (argument == "-h" || argument == "--help") {
+             printHelp(argv[0]);
+             return 0;
++#ifdef CUTEFISH_SETTINGS_HAS_ABOUT
++        } else if (argument == "--about-computer") {
++            aboutComputer = true;
++#endif
+         } else if (value("-m", module) || value("--join-wifi", accessPoint)) {
+         } else if (argument == "--mock-network") {
+             options.mockNetwork = true;
+@@ -74,6 +87,11 @@
+     ui::Application application(argc, argv);
+     application.setApplicationId("cutefish-settings");
+     i18n::setDomain("cutefish-settings");
++
++#ifdef CUTEFISH_SETTINGS_HAS_ABOUT
++    if (aboutComputer)
++        return settings::runAboutComputer(application);
++#endif
+ 
+     // A running instance takes the request, and this process ends.
+     base::dbus::Connection* bus = application.sessionBus();
+--- /dev/null
++++ b/src/pages/about/aboutcomputer.h
+@@ -0,0 +1,10 @@
++// SPDX-License-Identifier: BSD-3-Clause
++#pragma once
++
++namespace cutefish::ui {
++class Application;
++}
++
++namespace settings {
++int runAboutComputer(cutefish::ui::Application& application);
++}
+--- /dev/null
++++ b/src/pages/about/aboutcomputer.cpp
+@@ -0,0 +1,166 @@
++// SPDX-License-Identifier: BSD-3-Clause
++
++#include "pages/about/aboutcomputer.h"
++
++#include <filesystem>
++#include <fstream>
++#include <set>
++#include <string>
++#include <vector>
++
++#include "base/dbus.h"
++#include "base/i18n.h"
++#include "base/process.h"
++#include "pages/about/aboutinfo.h"
++#include "ui/application.h"
++#include "ui/cell_layout.h"
++#include "ui/dialog_window.h"
++#include "ui/keys.h"
++#include "ui/label.h"
++#include "ui/window.h"
++#include "widgets/card.h"
++#include "widgets/listrow.h"
++#include "widgets/metrics.h"
++#include "widgets/sections.h"
++
++using namespace cutefish;
++using namespace cutefish::ui;
++using cutefish::i18n::tr;
++
++namespace settings {
++namespace {
++
++constexpr auto kService = "org.cutefish.AboutComputer";
++constexpr auto kPath = "/AboutComputer";
++
++// Read only the installed metapackage record; no package command or network
++// activity, and no guessed version when the port package is unavailable.
++std::string portVersion()
++{
++    std::ifstream file("/var/lib/dpkg/status");
++    std::string line;
++    std::string version;
++    bool isPort = false;
++    bool installed = false;
++    while (std::getline(file, line)) {
++        if (line.empty()) {
++            if (isPort && installed)
++                return version;
++            isPort = installed = false;
++            version.clear();
++        } else if (line.starts_with("Package: ")) {
++            isPort = line == "Package: cutefish-desktop-ubuntu";
++        } else if (line.starts_with("Version: ")) {
++            version = line.substr(9);
++        } else if (line.starts_with("Status: ")) {
++            installed = line == "Status: install ok installed";
++        }
++    }
++    return isPort && installed ? version : std::string();
++}
++
++// The kernel driver is reliably available without a GL context or a PCI
++// database. Do not call it the GPU model; hybrid machines may have several.
++std::string graphicsDrivers()
++{
++    namespace fs = std::filesystem;
++    std::error_code ec;
++    std::set<std::string> names;
++    for (fs::directory_iterator it("/sys/class/drm", ec), end; !ec && it != end; it.increment(ec)) {
++        const std::string card = it->path().filename().string();
++        if (!card.starts_with("card") || card.size() <= 4
++            || card.find_first_not_of("0123456789", 4) != std::string::npos)
++            continue;
++        std::error_code linkError;
++        const auto driver = fs::read_symlink(it->path() / "device/driver", linkError);
++        if (!linkError && !driver.filename().empty())
++            names.insert(driver.filename().string());
++    }
++    std::string result;
++    for (const auto& name : names) {
++        if (!result.empty())
++            result += ", ";
++        result += name;
++    }
++    return result;
++}
++
++} // namespace
++
++int runAboutComputer(Application& application)
++{
++    // The summary is independent of the Settings window. A repeated click
++    // focuses the same summary instead of launching extra Settings instances.
++    base::dbus::Connection* bus = application.sessionBus();
++    if (bus && !bus->requestName(kService)) {
++        base::dbus::Proxy existing(bus, kService, kPath, kService);
++        existing.call("activate", application.takeActivationToken());
++        return 0;
++    }
++
++    DialogWindow dialog(nullptr, tr("About Computer"), 540);
++    ColumnLayout* content = dialog.setContent<ColumnLayout>();
++    content->setSpacing(metrics::m);
++    Label* title = content->addChild<Label>("Cutefish");
++    title->setFontSize(metrics::points(22));
++    title->setWeight(700);
++    title->setLayoutHints({.horizontalAlignment = Alignment::Start});
++    SecondaryLabel* system = content->addChild<SecondaryLabel>(about::prettyProductName());
++    system->setWrap(true);
++    system->setLayoutHints({.fillWidth = true});
++
++    Card* card = content->addChild<Card>(Card::Style::List);
++    const auto addInfo = [card](const std::string& name, std::string value) {
++        if (!value.empty())
++            card->addChild<InfoRow>(name, std::move(value));
++    };
++    addInfo(tr("Model"), about::computerModel());
++    addInfo(tr("Cutefish port version"), portVersion());
++    addInfo(tr("Processor"), about::processor());
++    addInfo(tr("RAM"), about::memorySize());
++    addInfo(tr("Graphics driver"), graphicsDrivers());
++    addInfo(tr("System type"), about::architecture());
++    addInfo(tr("Kernel version"), about::kernelVersion());
++    addInfo(tr("Internal storage"), about::internalStorage());
++
++    SecondaryLabel* error = content->addChild<SecondaryLabel>(tr("Could not open Settings."));
++    error->setWrap(true);
++    error->setVisible(false);
++    RowLayout* buttons = content->addChild<RowLayout>();
++    buttons->setSpacing(metrics::s);
++    buttons->setLayoutHints({.horizontalAlignment = Alignment::End});
++    DialogButton* close = buttons->addChild<DialogButton>(tr("Close"));
++    DialogButton* details = buttons->addChild<DialogButton>(tr("System Details"), true);
++    close->onClicked = [&dialog] { dialog.close(); };
++    details->onClicked = [&dialog, details, error] {
++        if (!dialog.window())
++            return;
++        details->setEnabled(false);
++        error->setVisible(false);
++        dialog.window()->requestActivationToken([&dialog, details, error](const std::string& token) {
++            if (!dialog.window())
++                return;
++            const std::vector<std::string> env = token.empty()
++                ? std::vector<std::string>{}
++                : std::vector<std::string>{"XDG_ACTIVATION_TOKEN=" + token};
++            if (base::Process::startDetached("cutefish-settings", {"-m", "about"}, {}, env) > 0) {
++                dialog.close();
++            } else {
++                details->setEnabled(true);
++                error->setVisible(true);
++            }
++        });
++    };
++    dialog.onClosed = [&application] { application.quit(); };
++    dialog.window()->addShortcut(NoModifier, key::Escape, [&dialog] { dialog.close(); });
++    base::dbus::Object object(bus, kPath, kService);
++    object.addMethod("activate", [&dialog](const std::string& token) {
++        if (dialog.window())
++            dialog.window()->activate(token);
++    });
++    if (bus)
++        object.publish();
++    dialog.show();
++    return application.run();
++}
++} // namespace settings
+--- a/src/pages/about/aboutinfo.cpp
++++ b/src/pages/about/aboutinfo.cpp
+@@ -106,6 +106,14 @@
+                           const std::string& deviceTreeModel)
+ {
+     std::string model = !isPlaceholder(family) ? family : !isPlaceholder(product) ? product : std::string();
++    // Some DMI tables name a broad family, e.g. Latitude, and the
++    // product identifies a specific machine in that family.
++    if (!isPlaceholder(family) && !isPlaceholder(product)) {
++        const std::string lowerFamily = cutefish::base::strings::toAsciiLower(family);
++        const std::string lowerProduct = cutefish::base::strings::toAsciiLower(product);
++        if (lowerProduct.starts_with(lowerFamily + " "))
++            model = product;
++    }
+     if (model.empty())
+         return isPlaceholder(deviceTreeModel) ? std::string() : deviceTreeModel;
+     if (isPlaceholder(vendor))
+--- a/tests/logic/about_test.cpp
++++ b/tests/logic/about_test.cpp
+@@ -26,6 +26,7 @@
+ {
+     using settings::about::computerModel;
+     EXPECT_EQ(computerModel("VENDOR", "Book 13", "AB-1234", ""), "VENDOR Book 13");
++    EXPECT_EQ(computerModel("Dell Inc.", "Latitude", "Latitude 5300", ""), "Dell Inc. Latitude 5300");
+     EXPECT_EQ(computerModel("Vendor Inc.", "Vendor Book", "", ""), "Vendor Book");
+     EXPECT_EQ(computerModel("Vendor", "To be filled by O.E.M.", "Book 14", ""), "Vendor Book 14");
+     EXPECT_EQ(computerModel("System manufacturer", "", "System Product Name", ""), "");

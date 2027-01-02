@@ -1,0 +1,370 @@
+diff --git a/src/accelerators/accelerator_controller.cpp b/src/accelerators/accelerator_controller.cpp
+index 7704104..0af9e01 100644
+--- a/src/accelerators/accelerator_controller.cpp
++++ b/src/accelerators/accelerator_controller.cpp
+@@ -279,7 +279,7 @@ void AcceleratorController::performAction(AcceleratorAction action, const Accele
+         commands::toggleAppList(m_context);
+         break;
+     case AcceleratorAction::ToggleCutefishSearch:
+-        if (m_context.delegate) m_context.delegate->runCommand("/usr/bin/cutefish-search");
++        if (m_context.delegate) m_context.delegate->toggleSearch();
+         break;
+     case AcceleratorAction::ToggleFullscreen:
+         commands::toggleFullscreen(m_context);
+diff --git a/src/accelerators/accelerator_delegate.cpp b/src/accelerators/accelerator_delegate.cpp
+index e23b75b..a44eaea 100644
+--- a/src/accelerators/accelerator_delegate.cpp
++++ b/src/accelerators/accelerator_delegate.cpp
+@@ -30,6 +30,11 @@ void callOsd(const char *method)
+ 
+ } // namespace
+ 
++void DBusAcceleratorDelegate::toggleSearch()
++{
++    call("org.cutefish.Launchpad","/Launchpad","toggleSearch");
++}
++
+ void DBusAcceleratorDelegate::toggleAppList()
+ {
+     if (launchpadToggle) {
+diff --git a/src/accelerators/accelerator_delegate.h b/src/accelerators/accelerator_delegate.h
+index e2239dc..729f706 100644
+--- a/src/accelerators/accelerator_delegate.h
++++ b/src/accelerators/accelerator_delegate.h
+@@ -17,6 +17,7 @@ public:
+     virtual ~AcceleratorDelegate() = default;
+ 
+     // org.cutefish.Launchpad.toggle.
++    virtual void toggleSearch() {}
+     virtual void toggleAppList() = 0;
+ 
+     // org.cutefish.Screenshot.
+@@ -58,6 +59,7 @@ public:
+     // shortcuts run nothing.
+     std::function<void(const std::vector<std::string> &command)> launchCommand;
+ 
++    void toggleSearch() override;
+     void toggleAppList() override;
+     void takeScreenshot(bool toClipboard) override;
+     void takePartialScreenshot(bool toClipboard) override;
+diff --git a/src/shell/launchpad/launchpad.cpp b/src/shell/launchpad/launchpad.cpp
+index 5e73a6e..f79e29b 100644
+--- a/src/shell/launchpad/launchpad.cpp
++++ b/src/shell/launchpad/launchpad.cpp
+@@ -52,6 +52,8 @@ bool Launchpad::registerService()
+     auto object = std::make_unique<base::dbus::Object>(m_bus, "/Launchpad", "org.cutefish.Launchpad");
+     object->addMethod("show", [this] { show(); });
+     object->addMethod("hide", [this] { hide(); });
++    object->addMethod("toggleSearch", [this] { if(toggleSearch)toggleSearch(false); });
++    object->addMethod("toggleSearchFromBar", [this] { if(toggleSearch)toggleSearch(true); });
+     object->addMethod("toggle", [this] { toggle(); });
+     if (!object->publish()
+         || !m_bus->requestName("org.cutefish.Launchpad", base::dbus::Connection::DoNotQueue)) {
+diff --git a/src/shell/launchpad/launchpad.h b/src/shell/launchpad/launchpad.h
+index 635112d..8a553c7 100644
+--- a/src/shell/launchpad/launchpad.h
++++ b/src/shell/launchpad/launchpad.h
+@@ -35,6 +35,7 @@ public:
+ 
+     LaunchpadModel &applications() { return m_applications; }
+ 
++    std::function<void(bool)> toggleSearch;
+     std::function<void()> showWindow;
+     std::function<void()> hideWindow;
+ 
+diff --git a/src/shell/launchpad/launchpad_window.cpp b/src/shell/launchpad/launchpad_window.cpp
+index 05604cd..ededb61 100644
+--- a/src/shell/launchpad/launchpad_window.cpp
++++ b/src/shell/launchpad/launchpad_window.cpp
+@@ -8,6 +8,8 @@
+ #include <cmath>
+ 
+ #include "core/main_loop.h"
++#include "input/seat.h"
++#include <chrono>
+ #include "shell/dock/dock.h"
+ #include "shell/launchpad/launchpad.h"
+ #include "shell/launchpad/launchpad_view.h"
+@@ -17,6 +19,7 @@
+ #include "wm/window.h"
+ #include "wm/window_manager.h"
+ 
++#include "shell/launchpad/native_search.h"
+ namespace cutefish::shell {
+ 
+ LaunchpadWindow::LaunchpadWindow(Shell *shell, std::unique_ptr<Launchpad> launchpad, Dock *dock,
+@@ -37,6 +40,50 @@ LaunchpadWindow::LaunchpadWindow(Shell *shell, std::unique_ptr<Launchpad> launch
+     m_launchpad->showWindow = [this] { showWindow(); };
+     m_launchpad->hideWindow = [this] { hideWindow(); };
+     LaunchpadModel &model = m_launchpad->applications();
++    m_searchPanel=std::make_unique<ShellWindow>(shell,wm::WindowRole::Picker);
++    auto panel=std::make_unique<NativeSearch>(model);
++    auto *search=panel.get();
++    m_searchPanel->setContentView(std::move(panel));
++    m_searchPanel->window()->setBackgroundColor(ui::Color{0,0,0,0});
++    auto screen=std::make_shared<std::string>();
++    search->fit=[this,screen](int rows){
++        auto *output=m_shell->output(*screen);
++        if(!output)return;
++        auto area=m_shell->workArea(*output);
++        int w=std::min(636,std::max(220,area.width()-30));
++        int h=rows?76+rows*46:65;
++        m_searchPanel->setGeometry(base::Rect(area.x()+(area.width()-w)/2,
++              area.y()+std::max(0,std::min(area.height()/5,area.height()-h)),w,h));
++        auto glass=ui::Theme::current().darkMode?popupGlass(.10,.11,.14,.61):popupGlass(.96,.97,1,.68);
++        glass.blurSigma=12;
++        m_searchPanel->setBackgroundBlur(base::Rect(0,0,w,h),23,glass);
++    };
++    search->dismiss=[this,search]{
++        if(!m_searchPanel->isShown())return;
++        search->stop();
++        m_searchPanel->hide();
++    };
++    m_searchPanel->onCloseRequested=search->dismiss;
++    auto lost=std::make_shared<std::chrono::steady_clock::time_point>();
++    m_searchPanel->onKeyboardFocusChanged=[this,search,lost](bool focused){
++        if(!focused && m_searchPanel->isShown()){
++            *lost=std::chrono::steady_clock::now();
++            search->dismiss();
++        }
++    };
++    m_launchpad->toggleSearch=[this,search,screen,lost](bool fromBar){
++        if(fromBar && std::chrono::steady_clock::now() - *lost < std::chrono::milliseconds(140))return;
++        if(m_searchPanel->isShown()){search->dismiss();return;}
++        if(m_launchpad->isShown())m_launchpad->hide();
++        screen->clear();
++        if(auto* seat=m_shell->seat()){
++            const auto location=seat->pointerLocation();
++            if(auto *o=m_shell->outputAt(base::Point(int(location.x()),int(location.y()))))*screen=o->name;
++        }
++        m_searchPanel->setOutput(*screen);
++        search->reset();m_searchPanel->show();
++    };
++    m_subscriptions.push_back(m_shell->outputsChanged.connect([search]{search->dismiss();}));
+     model.clearNewInstalled(m_launchpad->takeOpenedApplications());
+     m_subscriptions.push_back(model.applicationLaunched.connect([this] { m_launchpad->hide(); }));
+     m_subscriptions.push_back(m_view->dismissRequested.connect([this] { m_launchpad->hide(); }));
+@@ -53,6 +100,9 @@ LaunchpadWindow::~LaunchpadWindow()
+     m_subscriptions.clear();
+     m_launchpad->showWindow = nullptr;
+     m_launchpad->hideWindow = nullptr;
++    m_launchpad->toggleSearch=nullptr;
++    m_searchPanel->onKeyboardFocusChanged=nullptr;
++    m_searchPanel.reset();
+     m_window.reset();
+     m_wallpaper.reset();
+     m_launchpad.reset();
+diff --git a/src/shell/launchpad/launchpad_window.h b/src/shell/launchpad/launchpad_window.h
+index f8f4d91..bf263ac 100644
+--- a/src/shell/launchpad/launchpad_window.h
++++ b/src/shell/launchpad/launchpad_window.h
+@@ -45,6 +45,7 @@ private:
+     Dock *m_dock;
+     std::unique_ptr<LaunchpadWallpaper> m_wallpaper;
+     std::unique_ptr<ShellWindow> m_window;
++    std::unique_ptr<ShellWindow> m_searchPanel;
+     LaunchpadView *m_view = nullptr;
+     std::vector<base::Subscription> m_subscriptions;
+     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+diff --git a/src/shell/launchpad/native_search.h b/src/shell/launchpad/native_search.h
+new file mode 100644
+index 0000000..63ecf9b
+--- /dev/null
++++ b/src/shell/launchpad/native_search.h
+@@ -0,0 +1,177 @@
++// SPDX-License-Identifier: BSD-3-Clause
++#pragma once
++#include "shell/common/file_theme_icon.h"
++#include "shell/shell_data.h"
++#include "base/process.h"
++#include "base/paths.h"
++#include "base/thread_pool.h"
++#include "ui/clipboard.h"
++#include "ui/keys.h"
++#include "ui/label.h"
++#include "ui/painter.h"
++#include "ui/text_field.h"
++#include "ui/theme.h"
++#include <filesystem>
++#include <sstream>
++#include <array>
++#include <cctype>
++namespace cutefish::shell {
++class NativeSearch final: public ui::View {
++    struct Hit {
++        std::string name,group,icon;
++        std::function<void()> run;
++    };
++    class Field final: public ui::TextField {
++    public:
++        std::function<bool(uint32_t)> handle;
++        bool keyPress(const ui::KeyEvent& e) override {
++            if(e.modifiers==ui::NoModifier && handle && handle(e.key))return true;
++            return ui::TextField::keyPress(e);
++        }
++    };
++    class Row final:public ui::View {
++    public:
++        FileThemeIcon *icon=addChild<FileThemeIcon>("application-x-desktop",30);
++        ui::Label *main=addChild<ui::Label>(),*tag=addChild<ui::Label>();
++        bool selected=false;
++        std::function<void()> choose;
++        Row(){main->setWeight(550);tag->setFontSize(11);setTracksHover(true);}
++        bool acceptsPointer() const override{return true;}
++        void pointerRelease(const ui::PointerEvent& e) override{
++            if(e.button==ui::MouseButton::Left && localRect().contains(e.position))choose();
++        }
++        void hoverMove(const ui::PointerEvent&) override{requestPaint();}
++        void pointerLeave() override{requestPaint();}
++        void layout() override{
++            auto w=geometry().width;
++            icon->setGeometry({12,7,30,30});
++            main->setGeometry({54,0,w-181,44});tag->setGeometry({w-116,0,110,44});
++        }
++        void paint(ui::Painter &p) override{
++            if(selected||isHovered())p.fillRoundedRect(localRect(),11,ui::Color{45,130,245,uint8_t(selected?225:80)});
++            main->setColor(selected?ui::Color{255,255,255,255}:ui::Theme::current().text);
++            tag->setColor(selected?ui::Color{255,255,255,225}:ui::Theme::current().disabledText);
++        }
++    };
++    LaunchpadModel &apps;
++    Field *input=addChild<Field>();
++    ui::Icon *lens=addChild<ui::Icon>("search",23);
++    ui::Label *empty=addChild<ui::Label>("No matching items");
++    std::array<Row*,7> rows{};
++    std::vector<Hit> hits;
++    std::vector<std::string> files;
++    int current=0,first=0;
++    base::Job scan;
++    static std::string lower(std::string s){
++        for(char &c:s)c=char(std::tolower(static_cast<unsigned char>(c)));
++        return s;
++    }
++    void choose(int i){
++        if(i<0||i>=int(hits.size()))return;
++        auto run=hits[i].run;
++        dismiss();run();
++    }
++    void display(){
++        first=std::max(0,std::min(first,current));
++        if(current>=first+7)first=current-6;
++        for(int i=0;i<7;++i){
++            auto *r=rows[i];int idx=first+i;
++            r->setVisible(idx<int(hits.size()));
++            if(idx>=int(hits.size()))continue;
++            const auto &h=hits[idx];
++            r->main->setText(h.name);r->tag->setText(h.group);
++            r->icon->setIconName(h.icon.empty()?"application-x-desktop":h.icon);
++            r->selected=idx==current;r->requestPaint();
++        }
++        empty->setVisible(hits.empty()&&!input->text().empty());
++        fit(input->text().empty()?0:std::clamp(int(hits.size()),1,7));
++    }
++    void search(){
++        std::string q=lower(input->text());
++        current=first=0;hits.clear();
++        if(q.empty()){display();return;}
++        double a=0,b=0;char op=0,tail=0;std::istringstream stream(q);
++        if((stream>>a>>op>>b)&&!(stream>>tail)&&std::string("+-*/").find(op)!=std::string::npos&&!(op=='/'&&b==0)){
++            std::ostringstream out;out.precision(12);
++            out<<(op=='+'?a+b:op=='-'?a-b:op=='*'?a*b:a/b);
++            hits.push_back({out.str(),"Copy result","accessories-calculator",[text=out.str()]{ui::Clipboard::setText(text);}});
++        }
++        if(q.starts_with("weather ")||q.starts_with("cuaca ")){
++            auto city=input->text().substr(q.find(' ')+1);
++            hits.push_back({city,"Weather","weather-clear",[city]{base::Process::startDetached("cutefish-weather",{"home","--city",city});}});
++        }
++        for(int tier=0;tier<3;++tier){
++            auto add=[&](const LaunchpadItem& app){
++                auto name=lower(app.name);auto pos=name.find(q);
++                if(pos==std::string::npos || (name==q?0:pos==0?1:2)!=tier)return;
++                hits.push_back({app.name,"Application",app.iconName,[this,id=app.id]{apps.launch(id);}});
++            };
++            for(const auto& app:apps.allItems()){
++                if(app.isFolder()){for(const auto& child:app.children)add(child);}
++                else add(app);
++            }
++        }
++        for(auto [name,page]:std::array<std::pair<std::string,std::string>,4>{{{"Display","display"},{"About","about"},{"Keyboard","keyboard"},{"Menu Bar","menubar"}}}){
++            if(lower(name).find(q)!=std::string::npos)
++                hits.push_back({name,"Settings","preferences-system",[page]{base::Process::startDetached("cutefish-settings",{"-m",page});}});
++        }
++        if(q.size()>=2)for(const auto &path:files){
++            auto name=std::filesystem::path(path).filename().string();
++            if(lower(name).find(q)==std::string::npos)continue;
++            hits.push_back({name,std::filesystem::path(path).parent_path().filename().string(),"text-x-generic",[path]{base::Process::startDetached("xdg-open",{path});}});
++            if(hits.size()>=120)break;
++        }
++        display();
++    }
++public:
++    std::function<void(int)> fit;
++    std::function<void()> dismiss;
++    explicit NativeSearch(LaunchpadModel& model):apps(model){
++        for(int i=0;i<7;++i){
++            rows[i]=addChild<Row>();rows[i]->setVisible(false);
++            rows[i]->choose=[this,i]{choose(first+i);};
++        }
++        empty->setVisible(false);
++        input->setFrameVisible(false);input->setFontSize(22);
++        input->setPlaceholder("Search apps, files and settings");
++        input->setMaximumLength(256);
++        input->onTextChanged=[this]{search();};
++        input->handle=[this](uint32_t key){
++            if(key==ui::key::Escape){dismiss();return true;}
++            if(key==ui::key::Return||key==ui::key::KeypadEnter){choose(current);return true;}
++            if(key!=ui::key::Down&&key!=ui::key::Up)return false;
++            current=std::clamp(current+(key==ui::key::Down?1:-1),0,std::max(0,int(hits.size())-1));display();return true;
++        };
++    }
++    void stop(){scan.cancel();files.clear();hits.clear();}
++    void reset(){
++        stop();input->setText("");search();input->setFocus();
++        scan=base::ThreadPool::global().run([]{
++            namespace fs=std::filesystem;
++            std::vector<std::string> data;
++            using U=base::paths::UserDirectory;
++            for(auto where:{U::Desktop,U::Documents,U::Downloads,U::Pictures}){
++                auto dir=base::paths::userDirectory(where);
++                if(dir.empty()||dir=="/"||dir==base::paths::home())continue;
++                std::error_code ec;
++                fs::recursive_directory_iterator it(dir,fs::directory_options::skip_permission_denied,ec),end;
++                for(int i=0;!ec && it!=end && i<1500;++i,it.increment(ec)){
++                    if(it->path().filename().string().starts_with('.')||it->is_symlink(ec)||it.depth()>5){it.disable_recursion_pending();continue;}
++                    if(it->is_directory(ec)||it->is_regular_file(ec))data.push_back(it->path().string());
++                }
++            }
++            return data;
++        },[this](std::vector<std::string> data){files=std::move(data);if(input->text().size()>1 && !current)search();});
++    }
++    void layout() override{
++        double w=geometry().width;
++        lens->setGeometry({20,21,23,23});input->setGeometry({55,7,w-74,51});
++        empty->setGeometry({23,68,w-40,42});
++        for(int i=0;i<7;++i)rows[i]->setGeometry({9,67.+i*46,w-18,44});
++    }
++    void paint(ui::Painter& p) override{
++        p.drawRoundedRect(localRect(),{23},{0,0,0,0},1,ui::Color{255,255,255,65});
++        if(!input->text().empty())p.drawLine({16,63},{geometry().width-16,63},ui::Theme::current().disabledText,0.5);
++    }
++};
++}
+diff --git a/src/shell/menubar/menu_bar_window.cpp b/src/shell/menubar/menu_bar_window.cpp
+index 643d086..6ca5af3 100644
+--- a/src/shell/menubar/menu_bar_window.cpp
++++ b/src/shell/menubar/menu_bar_window.cpp
+@@ -189,7 +189,13 @@ MenuBarWindow::MenuBarWindow(Shell *shell, std::unique_ptr<MenuBar> menuBar)
+         icon->onClicked=[program](const ui::PointerEvent&){base::Process::startDetached(program);};
+         return icon;
+     };
+-    m_searchRC=appIcon("search","⌕","/usr/bin/cutefish-search");
++    m_searchRC=m_root->addChild<StatusIcon>(this);
++    m_searchRC->setName("search");
++    m_searchRC->setGlyph("search");
++    m_searchRC->onPressed=[](const ui::PointerEvent&){
++        if(auto *bus=base::dbus::Connection::session())
++            base::dbus::Proxy(bus,"org.cutefish.Launchpad","/Launchpad","org.cutefish.Launchpad").send("toggleSearchFromBar");
++    };
+     m_widgetsRC=appIcon("widgets","▦","/usr/bin/cutefish-widgets");
+     m_weatherRC=appIcon("weather","☀","/usr/bin/cutefish-weather");
+     m_control = statusIcon("control", Panel::ControlCenter, std::nullopt);

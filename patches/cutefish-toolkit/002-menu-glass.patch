@@ -1,0 +1,15 @@
+diff --git a/src/ui/menu.cpp b/src/ui/menu.cpp
+index 44c34fa..26749d0 100644
+--- a/src/ui/menu.cpp
++++ b/src/ui/menu.cpp
+@@ -780,8 +780,8 @@ protected:
+         if (window()->backgroundGlassAvailable()) {
+             if (m_menuDark != theme.darkMode) {
+                 auto material=popupGlass(theme.darkMode);
+-                material.tintAlpha=theme.darkMode ? 0.48 : 0.54;
+-                material.blurSigma=10;
++                material.tintAlpha=theme.darkMode ? 0.42 : 0.50;
++                material.blurSigma=12;
+                 window()->setBackgroundGlass(material);
+                 m_menuDark=theme.darkMode;
+             }

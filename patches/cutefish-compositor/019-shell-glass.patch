@@ -1,0 +1,128 @@
+diff --git a/src/cursor/theme.cpp b/src/cursor/theme.cpp
+index 082f416..89fca2d 100644
+--- a/src/cursor/theme.cpp
++++ b/src/cursor/theme.cpp
+@@ -218,6 +218,8 @@ std::vector<Frame> load(input::CursorShape shape, int size, const std::string &t
+             {"wait", {"watch"}},
+             {"progress", {"left_ptr_watch"}},
+             {"move", {"fleur"}},
++            {"col-resize", {"ew-resize", "sb_h_double_arrow", "size_hor"}},
++            {"row-resize", {"ns-resize", "sb_v_double_arrow", "size_ver"}},
+             {"ew-resize", {"sb_h_double_arrow", "size_hor"}},
+             {"ns-resize", {"sb_v_double_arrow", "size_ver"}},
+             {"nesw-resize", {"fd_double_arrow", "size_bdiag"}},
+diff --git a/src/shell/dock/dock_window.cpp b/src/shell/dock/dock_window.cpp
+index 1c6076f..51f94ea 100644
+--- a/src/shell/dock/dock_window.cpp
++++ b/src/shell/dock/dock_window.cpp
+@@ -575,7 +575,7 @@ render::GlassParams DockWindow::glass() const
+         glass.tintAlpha = component(alpha);
+         return glass;
+     }
+-    const double alpha = dark ? blend(0.12, 0.29, 0.50) : blend(0.16, 0.25, 0.53);
++    const double alpha = dark ? blend(0.12, 0.32, 0.50) : blend(0.16, 0.34, 0.53);
+     const double value = (dark ? blend(0.046, 0.110, 0.190) : blend(0.060, 0.150, 0.530)) / alpha;
+     glass.tintRed = glass.tintGreen = glass.tintBlue = component(value);
+     glass.tintAlpha = component(alpha);
+diff --git a/src/shell/launchpad/launchpad_window.cpp b/src/shell/launchpad/launchpad_window.cpp
+index ededb61..6b5f878 100644
+--- a/src/shell/launchpad/launchpad_window.cpp
++++ b/src/shell/launchpad/launchpad_window.cpp
+@@ -54,7 +54,7 @@ LaunchpadWindow::LaunchpadWindow(Shell *shell, std::unique_ptr<Launchpad> launch
+         int h=rows?76+rows*46:65;
+         m_searchPanel->setGeometry(base::Rect(area.x()+(area.width()-w)/2,
+               area.y()+std::max(0,std::min(area.height()/5,area.height()-h)),w,h));
+-        auto glass=ui::Theme::current().darkMode?popupGlass(.10,.11,.14,.61):popupGlass(.96,.97,1,.68);
++        auto glass=ui::Theme::current().darkMode?popupGlass(.10,.11,.14,.42):popupGlass(.96,.97,1,.50);
+         glass.blurSigma=12;
+         m_searchPanel->setBackgroundBlur(base::Rect(0,0,w,h),23,glass);
+     };
+diff --git a/src/shell/launchpad/native_search.h b/src/shell/launchpad/native_search.h
+index 63ecf9b..2d83bbf 100644
+--- a/src/shell/launchpad/native_search.h
++++ b/src/shell/launchpad/native_search.h
+@@ -13,6 +13,8 @@
+ #include "ui/theme.h"
+ #include <filesystem>
+ #include <sstream>
++#include <chrono>
++#include <algorithm>
+ #include <array>
+ #include <cctype>
+ namespace cutefish::shell {
+@@ -62,6 +64,7 @@ class NativeSearch final: public ui::View {
+     std::vector<std::string> files;
+     int current=0,first=0;
+     base::Job scan;
++    std::chrono::steady_clock::time_point indexed{};
+     static std::string lower(std::string s){
+         for(char &c:s)c=char(std::tolower(static_cast<unsigned char>(c)));
+         return s;
+@@ -143,9 +146,11 @@ public:
+             current=std::clamp(current+(key==ui::key::Down?1:-1),0,std::max(0,int(hits.size())-1));display();return true;
+         };
+     }
+-    void stop(){scan.cancel();files.clear();hits.clear();}
++    void stop(){scan.cancel();hits.clear();}
+     void reset(){
+         stop();input->setText("");search();input->setFocus();
++        if(std::chrono::steady_clock::now()-indexed < std::chrono::seconds(10))return;
++        files.clear();
+         scan=base::ThreadPool::global().run([]{
+             namespace fs=std::filesystem;
+             std::vector<std::string> data;
+@@ -160,8 +165,10 @@ public:
+                     if(it->is_directory(ec)||it->is_regular_file(ec))data.push_back(it->path().string());
+                 }
+             }
++            std::sort(data.begin(),data.end());
++            data.erase(std::unique(data.begin(),data.end()),data.end());
+             return data;
+-        },[this](std::vector<std::string> data){files=std::move(data);if(input->text().size()>1 && !current)search();});
++        },[this](std::vector<std::string> data){indexed=std::chrono::steady_clock::now();files=std::move(data);if(input->text().size()>1 && !current)search();});
+     }
+     void layout() override{
+         double w=geometry().width;
+diff --git a/src/shell/shell_style.cpp b/src/shell/shell_style.cpp
+index 5c2c612..543eb1d 100644
+--- a/src/shell/shell_style.cpp
++++ b/src/shell/shell_style.cpp
+@@ -89,7 +89,11 @@ static render::GlassParams withMaterial(const GlassMaterial &material, const ren
+ 
+ render::GlassParams componentGlass(ShellComponent component, const render::GlassParams &builtIn, bool dark)
+ {
+-    return withMaterial(componentStyle(component).material, builtIn, dark);
++    if (render::opaqueBackdrop()) return builtIn;
++    auto surface=builtIn;
++    surface.blurSigma=glassFixed(12.);
++    surface.tintAlpha=colorComponent(dark ? .42 : .50);
++    return withMaterial(componentStyle(component).material, surface, dark);
+ }
+ 
+ render::GlassParams moduleGlass(const render::GlassParams &builtIn, bool dark)
+diff --git a/src/wm/gestures/wm_gesture_handler.cpp b/src/wm/gestures/wm_gesture_handler.cpp
+index c64ead6..6684af9 100644
+--- a/src/wm/gestures/wm_gesture_handler.cpp
++++ b/src/wm/gestures/wm_gesture_handler.cpp
+@@ -79,7 +79,7 @@ void WmGestureHandler::onGestureUpdate(input::Timestamp timestamp,
+     }
+     // Delay axis locking for a short, ambiguous diagonal start.
+     if (std::max(x,y) < 2*kContinuousGestureMoveThresholdMm &&
+-        std::abs(x-y) < .18*std::max(x,y)) return;
++        std::abs(x-y) < .24*std::max(x,y)) return;
+     if (y > x) {
+         if (!m_overview || !m_overview->startSwipe(/*upward=*/m_scroll.scrollY < 0)) {
+             m_scroll.ignored = true;
+diff --git a/src/wm/window_cycle_controller.h b/src/wm/window_cycle_controller.h
+index 21a1d4a..d6cb019 100644
+--- a/src/wm/window_cycle_controller.h
++++ b/src/wm/window_cycle_controller.h
+@@ -50,7 +50,7 @@ public:
+         Backward,
+     };
+ 
+-    static constexpr int kShowDelayMs = 150;
++    static constexpr int kShowDelayMs = 120;
+     static constexpr double kMouseMovementThreshold = 5;
+ 
+     WindowCycleController(WindowManager *manager, MruWindowTracker *mruTracker);

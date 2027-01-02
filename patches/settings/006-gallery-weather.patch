@@ -1,0 +1,198 @@
+diff --git a/rc2/main.cpp b/rc2/main.cpp
+index 857f957..3d6e3ec 100644
+--- a/rc2/main.cpp
++++ b/rc2/main.cpp
+@@ -109,7 +109,8 @@ static Lines forecast(const Lines& d,bool force=false){
+     auto cache="forecast-"+esc(d[4])+"_"+esc(d[5]);
+     Guard lock(cache);
+     auto cached=readLines(cache);
+-    if(!force && cached.size()==27 && std::time(nullptr)-std::strtoll(cached[6].c_str(),nullptr,10)<1800){
++    auto age=cached.size()==27 ? std::difftime(std::time(nullptr),std::strtoll(cached[6].c_str(),nullptr,10)) : -1;
++    if(!force && age>=0 && age<1800){
+         cached[1]=d[1];return cached;
+     }
+     auto j=get("https://api.open-meteo.com/v1/forecast?latitude="+esc(d[4])+"&longitude="+esc(d[5])+
+@@ -129,13 +130,15 @@ static Lines forecast(const Lines& d,bool force=false){
+                       degrees(a["temperature_2m_min"][i])+"   /   "+degrees(a["temperature_2m_max"][i]));
+     }
+     auto &hour=j["hourly"];
+-    for(size_t i=0;i<hour["time"].toArray().size()&&out.size()<26;++i){
++    const auto hourCount=hour["time"].toArray().size();
++    for(size_t i=0;i<hourCount&&out.size()<26;++i){
+         auto stamp=hour["time"][i].toString();
+         if(stamp.size()<16 || stamp<c["time"].toString())continue;
+         out.push_back(stamp.substr(11,5)+" "+degrees(hour["temperature_2m"][i])+" "+condition(int(hour["weather_code"][i].toInt())));
+     }
+     out.push_back("H "+degrees(a["temperature_2m_max"][size_t(0)])+"   L "+degrees(a["temperature_2m_min"][size_t(0)]));
+-    if(lock.fd>=0 && out.size()==27)save(cache,out);
++    if(out.size()!=27)return {};
++    if(lock.fd>=0)save(cache,out);
+     return out;
+ }
+ static string favId(const Lines &d){return "city-"+esc(d[4])+"_"+esc(d[5]);}
+@@ -192,7 +195,7 @@ public:
+     void paint(ui::Painter& p) override{
+         if(window() && lastMode!=int(dark())){
+             lastMode=int(dark());
+-            ui::GlassMaterial material;material.blurSigma=11;material.tintAlpha=.64;
++            ui::GlassMaterial material;material.blurSigma=12;material.tintAlpha=dark()?.42:.50;
+             material.tintRed=material.tintGreen=material.tintBlue=dark()?.12:.95;
+             window()->setBackgroundGlass(material);
+         }
+@@ -276,7 +279,11 @@ class Weather final:public Panel {
+         auto d=readLines(id);if(d.size()<8)return;
+         hint->setText("City saved   ·   Updating forecast…");
+         work=base::ThreadPool::global().run([d,force]{return forecast(d,force);},[this,d](Lines out){
+-            if(out.empty()){hint->setText("City saved. Forecast unavailable. Try Refresh.");return;}
++            if(out.empty()){
++                saved();
++                hint->setText(readLines(id).size()==27?"Offline   ·   Showing saved forecast":"City saved   ·   Forecast unavailable. Try Refresh.");
++                return;
++            }
+             bool ok=commitForecast(id,d,out);saved();
+             if(!ok)hint->setText("Location changed or write failed. Please check the saved city.");
+         });
+@@ -366,8 +373,35 @@ class Gallery final:public Panel{
+     std::unique_ptr<ui::Menu> menu;
+     string last;Lines removed;
+     int span=1;
++    std::array<ui::Button*,7> categories{};
++    int category=0;
++    void arrange(){
++        auto q=filter->text();
++        for(auto &c:q)c=char(std::tolower(static_cast<unsigned char>(c)));
++        int pos=0;
++        for(int i=0;i<6;++i){
++            auto name=names[i];
++            for(auto &c:name)c=char(std::tolower(static_cast<unsigned char>(c)));
++            bool show=(!category||category==i+1)&&name.find(q)!=string::npos;
++            choices[i]->setVisible(show);
++            if(!show)continue;
++            double w=geometry().width-198;
++            if(!category){
++                double cw=(w-20)/3;
++                choices[i]->setGeometry({178+(pos%3)*(cw+10),92.+(pos/3)*86,cw,78});
++            }else{
++                double width=span==2?334.:span==3?164.:132.;
++                choices[i]->setGeometry({178+(w-width)/2,92.+(164-(span==3?164:132))/2,width,span==3?164.:132.});
++            }
++            ++pos;
++        }
++        if(!pos)hint->setText("No matching widgets");
++        else hint->setText("Click + or drag to the desktop   ·   "+to_string(span==1?178:372)+" × "+to_string(span==3?372:178));
++    }
+     base::FileWatch watch;
+     void reload(){
++        auto home=readLines("home");
++        if(home.size()>=8)choices[2]->set("+   Weather",home[1]+"   "+home[2],glyphs[2]);
+         for(int i=0;i<12;++i){
+             auto d=readLines(to_string(i));auto *card=installed[i];card->setVisible(!d.empty());
+             if(d.empty())continue;
+@@ -388,12 +422,12 @@ class Gallery final:public Panel{
+ public:
+     Gallery():Panel("Edit Widgets"){
+         filter->setPlaceholder("Search widgets");
+-        filter->onTextChanged=[this]{
+-            string q=filter->text();
+-            for(auto &c:q)c=char(std::tolower(static_cast<unsigned char>(c)));
+-            for(int i=0;i<6;++i){auto n=names[i];n[0]=char(std::tolower(n[0]));choices[i]->setVisible(n.find(q)!=string::npos);}
+-        };
+-        size->onClicked=[this]{span=span%3+1;size->setText(span==1?"Small":span==2?"Medium":"Large");};
++        for(int i=0;i<7;++i){
++            categories[i]=addChild<ui::Button>(i?names[i-1]:"All Widgets");
++            categories[i]->onClicked=[this,i]{category=i;filter->setText("");arrange();};
++        }
++        filter->onTextChanged=[this]{arrange();};
++        size->onClicked=[this]{span=span%3+1;size->setText(span==1?"Small":span==2?"Medium":"Large");arrange();};
+         Lines sample={"10:09   ·   Analog","Mon   01","24°C   ·   Clear","82%   ·   Charging","42%   ·   RAM","120 GiB free"};
+         for(int i=0;i<6;++i){
+             auto *c=choices[i]=addChild<Tile>();
+@@ -420,11 +454,12 @@ public:
+         hint->setText("Examples above   ·   Click + or drag to the desktop");reload();
+     }
+     void layout()override{
+-        Panel::layout();double w=geometry().width,cw=(w-60)/3;
+-        filter->setGeometry({20,46,w-164,33});size->setGeometry({w-136,46,116,33});
+-        for(int i=0;i<6;++i)choices[i]->setGeometry({20+(i%3)*(cw+10),92.+(i/3)*86,cw,78});
+-        caption->setGeometry({21,274,w-125,30});undo->setGeometry({w-102,274,82,30});
+-        for(int i=0;i<12;++i)installed[i]->setGeometry({20+(i%3)*(cw+10),315.+(i/3)*56,cw,50});
++        Panel::layout();double w=geometry().width,cw=(w-218)/3;
++        filter->setGeometry({178,46,w-322,33});size->setGeometry({w-136,46,116,33});
++        for(int i=0;i<7;++i)categories[i]->setGeometry({16,46.+45*i,144,36});
++        arrange();
++        caption->setGeometry({178,274,w-282,30});undo->setGeometry({w-102,274,82,30});
++        for(int i=0;i<12;++i)installed[i]->setGeometry({178+(i%3)*(cw+10),315.+(i/3)*56,cw,50});
+     }
+ };
+ int main(int argc,char **argv){
+@@ -443,11 +478,11 @@ int main(int argc,char **argv){
+     app.setApplicationId(weather?"cutefish-weather":"cutefish-widgets");
+     ui::Window window;
+     window.setTitle(weather?"Weather":"Edit Widgets");
+-    ui::SizeF size{weather?624.:668.,590};
++    ui::SizeF size{weather?624.:810.,590};
+     window.resize(size);window.setUserResizable(false);
+     window.setBackgroundColor(ui::Color{0,0,0,0});
+     window.setBackgroundBlur({0,0,size.width,size.height},18);
+-    ui::GlassMaterial material;material.blurSigma=11;material.tintAlpha=.64;
++    ui::GlassMaterial material;material.blurSigma=12;material.tintAlpha=dark()?.42:.50;
+     material.tintRed=material.tintGreen=material.tintBlue=dark()?.12:.95;
+     window.setBackgroundGlass(material);
+     if(weather){importCities();window.setContentView(std::make_unique<Weather>(id,initial));}
+diff --git a/src/pages/about/aboutcomputer.cpp b/src/pages/about/aboutcomputer.cpp
+index 34cdc73..c718f36 100644
+--- a/src/pages/about/aboutcomputer.cpp
++++ b/src/pages/about/aboutcomputer.cpp
+@@ -80,6 +80,7 @@ int runAboutComputer(Application& application)
+     device->devices={DeviceStrip::chassis()};
+     const auto model=about::computerModel();
+     Label* title = content->addChild<Label>(model.empty()?"Cutefish":model);
++    title->setWrap(true);
+     title->setFontSize(metrics::points(22));
+     title->setWeight(700);
+     title->setLayoutHints({.horizontalAlignment = Alignment::Center});
+@@ -93,7 +94,6 @@ int runAboutComputer(Application& application)
+             card->addChild<InfoRow>(name, std::move(value));
+     };
+ 
+-    addInfo(tr("Cutefish port version"), portVersion());
+     addInfo(tr("Processor"), about::processor());
+     addInfo(tr("RAM"), about::memorySize());
+     const auto graphics = about::graphicsInfo();
+@@ -101,6 +101,7 @@ int runAboutComputer(Application& application)
+ 
+ 
+     addInfo(tr("Internal storage"), about::internalStorage());
++    addInfo(tr("Cutefish port version"), portVersion());
+ 
+     SecondaryLabel* error = content->addChild<SecondaryLabel>(tr("Could not open Settings."));
+     error->setWrap(true);
+diff --git a/src/widgets/rcdevice.h b/src/widgets/rcdevice.h
+index 6ba96e7..140c2f1 100644
+--- a/src/widgets/rcdevice.h
++++ b/src/widgets/rcdevice.h
+@@ -37,7 +37,10 @@ public:
+             auto box=[&](double a,double b,double w,double h,double r,Color c){
+                 p.drawRoundedRect({x+a*s,52+(b-52)*s,w*s,h*s},{r*s},c);
+             };
+-            if(active==i)box(-75,1,150,102,15,{53,135,248,53});
++            if(active==i){
++                box(-75,1,150,102,15,{53,135,248,34});
++                box(-15,99,30,3,1.5,{53,135,248,230});
++            }
+             auto t=devices[i];
+             if(t==Tower){
+                 box(-28,10,56,82,6,steel);box(17,11,10,80,4,{117,126,141,255});
+@@ -47,7 +50,11 @@ public:
+             double w=t==Portrait?46:116,h=t==Portrait?75:65;
+             box(-w/2,83-h,w,h,5,frame);box(3-w/2,86-h,w-6,h-6,2,{65,142,224,255});
+             box(3-w/2,80-h*.45,w-6,h*.45,2,{56,115,203,255});
+-            if(t==Laptop)box(-68,83,136,5,2,steel);
++            if(t==Laptop){
++                box(-68,83,136,5,2,steel);
++                box(-12,83,24,2,1,{108,119,132,255});
++                box(-7,19,14,3,1,frame);
++            }
+             else{box(-5,83,10,9,1,steel);box(-21,91,42,3,1,steel);}
+         }
+     }

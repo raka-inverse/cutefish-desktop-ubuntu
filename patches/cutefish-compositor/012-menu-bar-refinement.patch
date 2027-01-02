@@ -1,0 +1,672 @@
+--- a/src/shell/menubar/app_menus.cmake
++++ b/src/shell/menubar/app_menus.cmake
+@@ -7,6 +7,7 @@
+     src/shell/menubar/system_menu_actions.h
+     src/shell/menubar/app_menus_view.cpp
+     src/shell/menubar/app_menus_view.h
++    src/shell/menubar/menu_row_fit.h
+ )
+ target_link_libraries(cutefish-shell-app-menus PUBLIC cutefish-shell cutefish-shell-menubar
+     cutefish-shell-menubar-view Cutefish::AccountsClient)
+--- a/src/shell/menubar/app_menus_model.cpp
++++ b/src/shell/menubar/app_menus_model.cpp
+@@ -158,6 +158,7 @@
+ void AppMenusModel::fillApplicationMenu()
+ {
+     ui::Menu &menu = *m_applicationRowMenu;
++    menu.setContinuousCorners(true);
+     menu.clear();
+     ApplicationMenu *application = m_applicationMenu.get();
+     const size_t hide = menu.addItem(format(tr("Hide {name}"), {{"name", application->title()}}),
+@@ -391,6 +392,16 @@
+     return item && (item->hasSubmenu || !item->children.empty());
+ }
+ 
++bool AppMenusModel::rowEnabled(size_t row) const
++{
++    if (row >= m_rows.size())
++        return false;
++    if (m_rows[row].kind == Kind::User || (m_rows[row].kind == Kind::Application && m_rows[row].id < 0))
++        return true;
++    const compositor::MenuItem *item = m_shown ? m_shown->item(m_rows[row].id) : nullptr;
++    return item && item->enabled;
++}
++
+ ui::Menu *AppMenusModel::menuAt(size_t row)
+ {
+     if (!hasMenu(row))
+--- a/src/shell/menubar/app_menus_model.h
++++ b/src/shell/menubar/app_menus_model.h
+@@ -65,6 +65,7 @@
+     size_t count() const { return m_rows.size(); }
+ 
+     bool hasMenu(size_t row) const;
++    bool rowEnabled(size_t row) const;
+     // Null for a plain action; made on first use and kept until the bar
+     // switches.
+     ui::Menu *menuAt(size_t row);
+--- a/src/shell/menubar/app_menus_view.cpp
++++ b/src/shell/menubar/app_menus_view.cpp
+@@ -5,6 +5,8 @@
+ #include "shell/menubar/app_menus_view.h"
+ 
+ #include <optional>
++
++#include "base/i18n.h"
+ 
+ #include <pwd.h>
+ #include <unistd.h>
+@@ -15,10 +17,13 @@
+ #include "shell/shell.h"
+ #include "shell/menubar/bar_item.h"
+ #include "shell/menubar/menu_bar.h"
++#include "shell/menubar/menu_row_fit.h"
+ #include "ui/image_view.h"
+ #include "ui/menu.h"
+ #include "ui/painter.h"
+ #include "ui/window.h"
++
++using cutefish::i18n::tr;
+ 
+ namespace cutefish::shell {
+ 
+@@ -73,7 +78,7 @@
+     {
+         if (m_label) {
+             if (m_row.kind == AppMenusModel::Kind::Application)
+-                m_label->setWeight(bar()->lightContents() ? 600 : 500);
++                m_label->setWeight(600);
+             m_label->setTextColor(bar()->menuTextColor());
+             m_label->setDropShadow(bar()->lightContents());
+         }
+@@ -120,13 +125,53 @@
+     : m_host(std::move(host))
+ {
+     setName("app-menus-view");
++    setClipsChildren(true);
++    m_overflow = addChild<Entry>(m_host.bar,
++        AppMenusModel::Row{AppMenusModel::Kind::Menu, tr("More"), -1});
++    m_overflow->setName("more-menus");
++    m_overflow->setVisible(false);
++    m_overflowMenu = std::make_unique<ui::Menu>();
++    m_overflowMenu->setContinuousCorners(true);
++    m_overflowMenu->setMinimumWidth(180);
++    m_overflowMenu->onClosed = [this] { updateChecks(); };
++    m_overflowMenu->onNavigateLeft = [this] {
++        for (size_t i = m_visibleCount; i > 0; --i) {
++            if (m_model->hasMenu(i - 1)) {
++                open(int(i - 1), true);
++                return;
++            }
++        }
++    };
++    m_overflowMenu->onNavigateRight = [this] {
++        for (size_t i = 0; i < m_visibleCount; ++i) {
++            if (m_model->hasMenu(i)) {
++                open(int(i), true);
++                return;
++            }
++        }
++    };
++    m_overflow->onClicked = [this](const ui::PointerEvent &event) {
++        if (event.button != ui::MouseButton::Left)
++            return;
++        if (m_overflowMenu->isOpen())
++            closeOverflow();
++        else if (m_currentIndex >= 0 && size_t(m_currentIndex) >= m_visibleCount)
++            close();
++        else
++            openOverflow();
++    };
++    m_overflow->onEntered = [this] {
++        if (m_currentIndex >= 0 && size_t(m_currentIndex) < m_visibleCount)
++            openOverflow();
++    };
+     MenuBar *menuBar = m_host.menuBar;
+     m_model = std::make_unique<AppMenusModel>(shell, menuBar ? &menuBar->appMenuRegistrar() : nullptr,
+                                               menuBar ? &menuBar->powerActions() : nullptr);
+ 
+     m_subscriptions.push_back(m_model->switched.connect([this] {
++        ++m_menuGeneration;
+         endFlash();
+-        if (m_currentIndex > 0)
++        if (m_currentIndex > 0 || m_overflowMenu->isOpen())
+             close();
+     }));
+     m_subscriptions.push_back(m_model->rowsChanged.connect([this] { rebuildEntries(); }));
+@@ -153,6 +198,8 @@
+ {
+     m_subscriptions.clear();
+     m_switching = true;
++    m_overflowMenu->onClosed = nullptr;
++    m_overflowMenu->close();
+     if (m_openMenu)
+         m_openMenu->close();
+     m_openMenu = nullptr;
+@@ -164,6 +211,11 @@
+     return index < m_entries.size() ? m_entries[index] : nullptr;
+ }
+ 
++BarItem *AppMenusView::overflowEntry() const
++{
++    return m_overflow;
++}
++
+ void AppMenusView::setUserIcon(const std::string &file)
+ {
+     m_userIcon = file;
+@@ -175,11 +227,14 @@
+ {
+     for (Entry *entry : m_entries)
+         entry->updateLook();
++    m_overflow->updateLook();
+     requestLayout();
+ }
+ 
+ void AppMenusView::rebuildEntries()
+ {
++    ++m_menuGeneration;
++    closeOverflow();
+     const std::vector<AppMenusModel::Row> &rows = m_model->rows();
+ 
+     size_t keep = 0;
+@@ -210,7 +265,7 @@
+             }
+         };
+         entry->onEntered = [this, index] {
+-            if (m_currentIndex != -1 && m_currentIndex != index)
++            if ((m_currentIndex != -1 && m_currentIndex != index) || m_overflowMenu->isOpen())
+                 open(index);
+         };
+         m_entries.push_back(entry);
+@@ -227,8 +282,7 @@
+             close();
+     }
+     m_flashIndex = -1;
+-    for (size_t i = 0; i < m_entries.size(); ++i)
+-        m_entries[i]->setChecked(int(i) == m_currentIndex);
++    updateChecks();
+     requestLayout();
+ }
+ 
+@@ -236,47 +290,123 @@
+ {
+     // A menu that is open holds the keyboard, so no key equivalent comes
+     // from the application meanwhile.
+-    if (m_currentIndex != -1 || row >= m_entries.size())
++    if (m_currentIndex != -1 || m_overflowMenu->isOpen() || row >= m_entries.size())
+         return;
+     endFlash();
+     m_flashIndex = int(row);
+-    m_entries[row]->setChecked(true);
++    updateChecks();
+ }
+ 
+ void AppMenusView::endFlash()
+ {
+-    if (m_flashIndex >= 0 && size_t(m_flashIndex) < m_entries.size() && m_flashIndex != m_currentIndex)
+-        m_entries[size_t(m_flashIndex)]->setChecked(false);
+     m_flashIndex = -1;
++    updateChecks();
++}
++
++void AppMenusView::updateChecks()
++{
++    const int selected = m_currentIndex >= 0 ? m_currentIndex : m_flashIndex;
++    for (size_t i = 0; i < m_entries.size(); ++i)
++        m_entries[i]->setChecked(int(i) == selected && i < m_visibleCount);
++    m_overflow->setChecked(m_overflowMenu->isOpen()
++        || (selected >= 0 && size_t(selected) >= m_visibleCount && m_overflow->isVisible()));
+ }
+ 
+ void AppMenusView::layout()
+ {
++    std::vector<double> widths;
++    for (Entry *entry : m_entries)
++        widths.push_back(entry->preferredWidth());
++    const double moreWidth = m_overflow->preferredWidth();
++    const MenuRowFit fit = fitMenuRows(widths, geometry().width, moreWidth);
++    const bool overflowChanged = fit.overflow != m_overflow->isVisible() || fit.visible != m_visibleCount;
++    if (overflowChanged) {
++        closeOverflow();
++        // A menu must never remain anchored to a title which has just moved
++        // into or out of More.
++        if (m_currentIndex >= 0
++            && ((size_t(m_currentIndex) < m_visibleCount) != (size_t(m_currentIndex) < fit.visible)
++                || (size_t(m_currentIndex) >= fit.visible && (!fit.overflow || fit.visible != m_visibleCount))))
++            close();
++    }
++    m_visibleCount = fit.visible;
+     double x = 0;
+     const double height = geometry().height;
+-    for (Entry *entry : m_entries) {
+-        const double width = entry->preferredWidth();
+-        entry->setGeometry({x, 0, width, height});
+-        x += width;
+-    }
+-}
+-
+-void AppMenusView::open(int index, bool keyboard)
+-{
+-    if (index < 0 || size_t(index) >= m_entries.size())
+-        return;
+-    Entry *entry = m_entries[size_t(index)];
+-    ui::Window *window = this->window();
+-    if (!window)
+-        return;
+-    ui::Menu *menu = m_model->menuAt(size_t(index));
+-    if (!menu)
+-        return;
+-
++    for (size_t i = 0; i < m_entries.size(); ++i) {
++        const bool visible = i < m_visibleCount;
++        m_entries[i]->setVisible(visible);
++        m_entries[i]->setGeometry(visible ? ui::RectF{x, 0, widths[i], height} : ui::RectF{});
++        if (visible)
++            x += widths[i];
++    }
++    m_overflow->setVisible(fit.overflow);
++    m_overflow->setGeometry(fit.overflow ? ui::RectF{x, 0, moreWidth, height} : ui::RectF{});
++    updateChecks();
++}
++
++void AppMenusView::openOverflow()
++{
++    if (!m_overflow->isVisible() || !window())
++        return;
++    close();
+     if (m_host.closePanels)
+         m_host.closePanels();
+     if (m_host.closeTrayMenu)
+         m_host.closeTrayMenu();
++    m_overflowMenu->clear();
++    const uint64_t generation = m_menuGeneration;
++    for (size_t i = m_visibleCount; i < m_entries.size(); ++i) {
++        const auto row = m_entries[i]->row();
++        const auto title = row.kind == AppMenusModel::Kind::User ? tr("System Menu") : row.title;
++        const size_t index = m_overflowMenu->addItem(title, [this, i, row, generation] {
++            // Exported menus can change while More is open. Never dispatch
++            // an old index to a replacement application or action.
++            const auto &rows = m_model->rows();
++            if (generation != m_menuGeneration || i >= rows.size() || rows[i] != row
++                || !m_model->rowEnabled(i))
++                return;
++            if (m_model->hasMenu(i))
++                open(int(i));
++            else
++                m_model->trigger(i);
++        });
++        m_overflowMenu->setItemMaximumWidth(index, 260);
++        m_overflowMenu->setItemEnabled(index, m_model->rowEnabled(i));
++    }
++    m_overflowMenu->setAvailableGeometry(m_host.availableGeometry
++        ? std::optional<ui::RectF>(m_host.availableGeometry()) : std::nullopt);
++    m_overflowMenu->popupAt(window(), m_overflow->mapToWindow(
++        {m_overflow->leftInset(), m_overflow->geometry().height + kPopupMargin}));
++    updateChecks();
++}
++
++void AppMenusView::closeOverflow()
++{
++    if (m_overflowMenu->isOpen())
++        m_overflowMenu->close();
++    updateChecks();
++}
++
++void AppMenusView::open(int index, bool keyboard)
++{
++    if (index < 0 || size_t(index) >= m_entries.size())
++        return;
++    const bool hidden = size_t(index) >= m_visibleCount;
++    if (hidden && !m_overflow->isVisible())
++        return;
++    Entry *entry = hidden ? m_overflow : m_entries[size_t(index)];
++    ui::Window *window = this->window();
++    if (!window)
++        return;
++    ui::Menu *menu = m_model->menuAt(size_t(index));
++    if (!menu)
++        return;
++
++    closeOverflow();
++    if (m_host.closePanels)
++        m_host.closePanels();
++    if (m_host.closeTrayMenu)
++        m_host.closeTrayMenu();
+ 
+     m_switching = true;
+     if (m_openMenu && m_openMenu != menu)
+@@ -286,8 +416,7 @@
+     endFlash();
+     m_currentIndex = index;
+     m_openMenu = menu;
+-    for (size_t i = 0; i < m_entries.size(); ++i)
+-        m_entries[i]->setChecked(int(i) == m_currentIndex);
++    updateChecks();
+ 
+     const ui::PointF at = entry->mapToWindow({entry->leftInset(), entry->geometry().height + kPopupMargin});
+     menu->setAvailableGeometry(m_host.availableGeometry ? std::optional<ui::RectF>(m_host.availableGeometry())
+@@ -310,8 +439,9 @@
+     ui::Menu *menu = m_openMenu;
+     m_currentIndex = -1;
+     m_openMenu = nullptr;
+-    for (Entry *entry : m_entries)
+-        entry->setChecked(false);
++    m_flashIndex = -1;
++    closeOverflow();
++    updateChecks();
+     if (menu) {
+         m_switching = true;
+         menu->close();
+--- a/src/shell/menubar/app_menus_view.h
++++ b/src/shell/menubar/app_menus_view.h
+@@ -5,6 +5,7 @@
+ #ifndef CUTEFISH_SHELL_MENUBAR_APP_MENUS_VIEW_H_
+ #define CUTEFISH_SHELL_MENUBAR_APP_MENUS_VIEW_H_
+ 
++#include <cstdint>
+ #include <memory>
+ #include <string>
+ #include <vector>
+@@ -47,6 +48,7 @@
+     ui::Menu *openMenu() const { return m_openMenu; }
+     AppMenusModel &model() { return *m_model; }
+     BarItem *entry(size_t index) const;
++    BarItem *overflowEntry() const;
+     // Empty shows the account's colour.
+     void setUserIcon(const std::string &file);
+ 
+@@ -57,6 +59,9 @@
+     class Entry;
+ 
+     void rebuildEntries();
++    void openOverflow();
++    void closeOverflow();
++    void updateChecks();
+     void onMenuClosed();
+     void flash(size_t row);
+     void endFlash();
+@@ -65,6 +70,10 @@
+     std::unique_ptr<AppMenusModel> m_model;
+     std::unique_ptr<accounts::UserAccount> m_account;
+     std::vector<Entry *> m_entries;
++    Entry *m_overflow = nullptr;
++    std::unique_ptr<ui::Menu> m_overflowMenu;
++    size_t m_visibleCount = 0;
++    uint64_t m_menuGeneration = 0;
+     std::string m_userIcon;
+     ui::Color m_userColor;
+     int m_currentIndex = -1;
+--- a/src/shell/menubar/bar_item.h
++++ b/src/shell/menubar/bar_item.h
+@@ -31,6 +31,8 @@
+     static constexpr double kItemGap = 12;
+     static constexpr double kHighlightGap = 6;
+     static constexpr double kSmallSpacing = 6;
++    static constexpr double kStatusGap = 10;
++    static constexpr double kStatusPadding = 4;
+ 
+     virtual ~BarContext() = default;
+ 
+--- a/src/shell/menubar/menu_bar_backdrop.cpp
++++ b/src/shell/menubar/menu_bar_backdrop.cpp
+@@ -16,8 +16,10 @@
+ {
+     m_judgementChanged.reset();
+     m_wallpaper = wallpaper;
+-    if (!m_wallpaper)
++    if (!m_wallpaper) {
++        setUnavailable();
+         return;
++    }
+     const auto update = [this] { present(m_wallpaper->isJudged(), m_wallpaper->style()); };
+     m_judgementChanged = m_wallpaper->judgementChanged.connect(update);
+     update();
+--- a/src/shell/menubar/menu_bar_window.cpp
++++ b/src/shell/menubar/menu_bar_window.cpp
+@@ -258,8 +258,13 @@
+     const Shell::Output *output = m_shell->output({});
+     if (!output)
+         return;
++    const base::Rect geometry(output->bounds.x(), output->bounds.y(), output->bounds.width(), kHeight);
++    // Popups use coordinates relative to the previous output. Do not keep
++    // grabs or detached panels when hotplug/resolution changes move the bar.
++    if (m_window->geometry() != geometry || m_window->outputName() != output->name)
++        closePopups();
+     m_window->setOutput(output->name);
+-    m_window->setGeometry(base::Rect(output->bounds.x(), output->bounds.y(), output->bounds.width(), kHeight));
++    m_window->setGeometry(geometry);
+     m_window->setExclusiveZone(wm::ScreenEdge::Top, kHeight);
+     updateStatusItemLimits();
+     updatePlateBlur();
+@@ -640,6 +645,7 @@
+     }
+     m_controlMenu = std::make_unique<ui::Menu>();
+     ui::Menu &menu = *m_controlMenu;
++    menu.setContinuousCorners(true);
+     if (control == MenuBar::Control::Battery) {
+         Battery &battery = m_menuBar->battery();
+         const size_t percentage = menu.addItem(tr("Show Percentage"),
+--- a/src/shell/menubar/menu_popup.cpp
++++ b/src/shell/menubar/menu_popup.cpp
+@@ -127,6 +127,7 @@
+ 
+ void MenuPopup::wire(const std::shared_ptr<State> &state, ui::Menu &menu, int32_t id, bool root)
+ {
++    menu.setContinuousCorners(true);
+     ui::Menu *target = &menu;
+     // The token lives in the menu's own closure, so it expires with the menu.
+     auto alive = std::make_shared<char>(0);
+--- /dev/null
++++ b/src/shell/menubar/menu_row_fit.h
+@@ -0,0 +1,35 @@
++// SPDX-License-Identifier: BSD-3-Clause
++#pragma once
++
++#include <cstddef>
++#include <vector>
++
++namespace cutefish::shell {
++
++struct MenuRowFit {
++    std::size_t visible = 0;
++    bool overflow = false;
++};
++
++// Every width is in logical pixels. Keep a contiguous prefix of menus and
++// reserve space for More whenever the entire row cannot fit. If even More
++// does not fit, retain the system entry if possible rather than clipping it.
++inline MenuRowFit fitMenuRows(const std::vector<double>& widths, double available, double moreWidth)
++{
++    double total = 0;
++    for (double width : widths)
++        total += width;
++    if (total <= available)
++        return {widths.size(), false};
++    if (moreWidth > available)
++        return {!widths.empty() && widths.front() <= available ? std::size_t(1) : std::size_t(0), false};
++    double used = moreWidth;
++    std::size_t shown = 0;
++    while (shown < widths.size() && used + widths[shown] <= available) {
++        used += widths[shown];
++        ++shown;
++    }
++    return {shown, true};
++}
++
++} // namespace cutefish::shell
+--- a/src/shell/menubar/status_icon.cpp
++++ b/src/shell/menubar/status_icon.cpp
+@@ -56,7 +56,7 @@
+ {
+     setInsets(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
+     m_content = addChild<ui::RowLayout>();
+-    m_content->setSpacing(BarContext::kSmallSpacing);
++    m_content->setSpacing(BarContext::kStatusPadding);
+     m_icon = m_content->addChild<BarIcon>();
+     m_indicator = m_content->addChild<Indicator>();
+     m_indicator->setVisible(false);
+@@ -77,8 +77,9 @@
+ 
+ void StatusIcon::setGlyph(std::string name)
+ {
+-    if (name == m_glyph)
+-        return;
++    if (name == m_glyph && m_iconName.empty())
++        return;
++    m_iconName.clear();
+     m_glyph = std::move(name);
+     updateIcon();
+ }
+@@ -129,7 +130,7 @@
+     }
+     setGlyph(!network.wirelessEnabled ? "network-wireless-disabled"
+              : network.hotspotActive  ? "network-wireless-hotspot"
+-             : !network.wirelessName.empty() ? network.wirelessIcon
++             : !network.wirelessName.empty() && !network.wirelessIcon.empty() ? network.wirelessIcon
+                                              : "network-wireless-connected-00");
+ }
+ 
+@@ -180,7 +181,7 @@
+ 
+ double StatusIcon::preferredWidth() const
+ {
+-    return BarContext::kItemGap + m_content->horizontalExtent().preferred + BarContext::kSmallSpacing * 2;
++    return BarContext::kStatusGap + m_content->horizontalExtent().preferred + BarContext::kStatusPadding * 2;
+ }
+ 
+ void StatusIcon::layout()
+--- a/tests/shell/app_menus_test.cpp
++++ b/tests/shell/app_menus_test.cpp
+@@ -26,6 +26,7 @@
+ #include "scene/node.h"
+ #include "scene/scene.h"
+ #include "shell/menubar/app_menus_view.h"
++#include "shell/menubar/menu_row_fit.h"
+ #include "shell/shell.h"
+ #include "shell/shell_data.h"
+ #include "shell/shell_host.h"
+@@ -253,11 +254,14 @@
+         return host;
+     }
+ 
++    void setSlotWidth(double width) { slotWidth = width; root->requestLayout(); }
++
+     bool lightContents() const override { return light; }
+ 
+     std::unique_ptr<shell::ShellWindow> window;
+     ui::View *slot = nullptr;
+     shell::MenuBarAppMenus *appMenus = nullptr;
++    double slotWidth = 1000;
+     bool light = false;
+     int panelCloses = 0;
+     int trayCloses = 0;
+@@ -276,9 +280,9 @@
+     protected:
+         void layout() override
+         {
+-            m_bar->slot->setGeometry({0, 0, 1000, geometry().height});
++            m_bar->slot->setGeometry({0, 0, m_bar->slotWidth, geometry().height});
+             if (m_bar->appMenus)
+-                m_bar->appMenus->setGeometry({0, 0, 1000, geometry().height});
++                m_bar->appMenus->setGeometry({0, 0, m_bar->slotWidth, geometry().height});
+         }
+ 
+         void pointerPress(const ui::PointerEvent &) override
+@@ -1107,3 +1111,60 @@
+     EXPECT_FALSE(exporter.called("Event 10 closed"));
+     EXPECT_EQ(1, toolbarsOpened);
+ }
++
++TEST(MenuRowFit, ReservesMoreOnlyWhenNeeded)
++{
++    const std::vector<double> widths{46, 80, 45, 50};
++    using shell::fitMenuRows;
++    const auto all = fitMenuRows(widths, 221, 50);
++    EXPECT_EQ(4u, all.visible);
++    EXPECT_FALSE(all.overflow);
++    const auto compact = fitMenuRows(widths, 180, 50);
++    EXPECT_EQ(2u, compact.visible);
++    EXPECT_TRUE(compact.overflow);
++    const auto onlyMore = fitMenuRows(widths, 80, 50);
++    EXPECT_EQ(0u, onlyMore.visible);
++    EXPECT_TRUE(onlyMore.overflow);
++    const auto onlySystem = fitMenuRows(widths, 46, 50);
++    EXPECT_EQ(1u, onlySystem.visible);
++    EXPECT_FALSE(onlySystem.overflow);
++}
++
++TEST_F(AppMenusTest, NarrowBarExposesHiddenMenusThroughMore)
++{
++    const auto desktop = showDesktop(desktopMenus());
++    ASSERT_EQ(4u, view->model().count());
++    ASSERT_FALSE(view->overflowEntry()->isVisible());
++    bar->setSlotWidth(130);
++    frame();
++    ASSERT_TRUE(view->overflowEntry()->isVisible());
++    ASSERT_TRUE(view->entry(0)->isVisible());
++    ASSERT_FALSE(view->entry(3)->isVisible());
++    const auto more = view->overflowEntry()->geometry();
++    EXPECT_LE(more.x + more.width, 130);
++    size_t firstHidden = 0;
++    while (firstHidden < view->model().count() && view->entry(firstHidden)->isVisible())
++        ++firstHidden;
++    ASSERT_LT(firstHidden, view->model().count());
++    click(more.x + more.width / 2, 16);
++    EXPECT_TRUE(view->overflowEntry()->isChecked());
++    chooseFirstRow();
++    EXPECT_EQ(int(firstHidden), view->currentIndex());
++    ASSERT_NE(nullptr, view->openMenu());
++    EXPECT_TRUE(view->openMenu()->isOpen());
++    EXPECT_TRUE(view->overflowEntry()->isChecked());
++    key(KEY_ESC);
++    EXPECT_FALSE(view->overflowEntry()->isChecked());
++
++    // An exported activation/keyboard request for a hidden title uses the
++    // overflow anchor rather than an off-screen view.
++    view->open(3, true);
++    frame();
++    ASSERT_EQ(3, view->currentIndex());
++    EXPECT_TRUE(view->overflowEntry()->isChecked());
++    bar->setSlotWidth(1000);
++    frame();
++    EXPECT_FALSE(view->overflowEntry()->isVisible());
++    EXPECT_TRUE(view->entry(3)->isVisible());
++    EXPECT_EQ(-1, view->currentIndex());
++}
+--- a/tests/shell/menubar_view_test.cpp
++++ b/tests/shell/menubar_view_test.cpp
+@@ -213,9 +213,9 @@
+     // 6 + text + 12 + 12.
+     EXPECT_GT(clock.width, 30);
+ 
+-    // The control centre's icon: 12 + 16 + 12, right before the clock.
++    // Compact status item: 10 + 16 + 8, right before the clock.
+     const ui::RectF control = onScreen(bar->controlIcon());
+-    EXPECT_DOUBLE_EQ(40, control.width);
++    EXPECT_DOUBLE_EQ(34, control.width);
+     EXPECT_DOUBLE_EQ(clock.x, control.x + control.width);
+     EXPECT_EQ(shell::shellDataFile("menubar/light/control.svg").empty(), false);
+ 
+@@ -225,7 +225,7 @@
+     EXPECT_TRUE(bar->controlIcon()->isPlateShown());
+     const ui::RectF plate = bar->controlIcon()->plateRect();
+     EXPECT_DOUBLE_EQ(3, plate.x);
+-    EXPECT_DOUBLE_EQ(34, plate.width);
++    EXPECT_DOUBLE_EQ(28, plate.width);
+     EXPECT_DOUBLE_EQ(4, plate.y);
+     EXPECT_DOUBLE_EQ(24, plate.height);
+     EXPECT_FALSE(bar->lightContents());
+@@ -297,6 +297,12 @@
+     indicators.changed();
+     EXPECT_TRUE(bar->networkIcon()->isVisible());
+     EXPECT_EQ("network-wired-symbolic", bar->networkIcon()->iconName());
++
++    // A connected network may not report its signal icon immediately.
++    indicators.m_network = {true, true, false, "Home", ""};
++    indicators.changed();
++    EXPECT_TRUE(bar->networkIcon()->iconName().empty());
++    EXPECT_EQ("network-wireless-connected-00", bar->networkIcon()->glyph());
+ 
+     indicators.m_network = {true, true, false, "Home", "network-wireless-connected-66"};
+     indicators.changed();

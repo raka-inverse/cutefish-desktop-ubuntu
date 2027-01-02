@@ -1,0 +1,664 @@
+--- a/src/shell/components.cmake
++++ b/src/shell/components.cmake
+@@ -140,6 +140,7 @@
+     src/shell/controlcenter/control_center_services.h
+     src/shell/controlcenter/control_center_view.cpp
+     src/shell/controlcenter/control_center_view.h
++    src/shell/controlcenter/level_reading.h
+     src/shell/controlcenter/level_slider.cpp
+     src/shell/controlcenter/level_slider.h
+     src/shell/controlcenter/panel_style.cpp
+--- a/src/shell/controlcenter/control_center.cpp
++++ b/src/shell/controlcenter/control_center.cpp
+@@ -348,6 +348,10 @@
+         view->onEthernetDetail = [this] { showDetail(std::make_unique<EthernetPanel>(*m_services)); };
+         view->onBluetoothDetail = [this] { showDetail(std::make_unique<BluetoothPanel>(*m_services)); };
+         view->onSoundDetail = [this] { showDetail(std::make_unique<VolumePanel>(*m_services)); };
++        view->onDisplaySettings = [this] {
++            close(Panel::ControlCenter);
++            m_services->openSettings({"-m", "display"});
++        };
+         auto pager = std::make_unique<ControlCenterPager>(std::move(view));
+         open.pager = pager.get();
+         pager->onSizeChanged = [this] { resizeControlCenter(); };
+@@ -713,6 +717,7 @@
+         open.controlCenter->onEthernetDetail = nullptr;
+         open.controlCenter->onBluetoothDetail = nullptr;
+         open.controlCenter->onSoundDetail = nullptr;
++        open.controlCenter->onDisplaySettings = nullptr;
+     }
+     if (open.pager) {
+         open.pager->onSizeChanged = nullptr;
+--- a/src/shell/controlcenter/control_center_view.cpp
++++ b/src/shell/controlcenter/control_center_view.cpp
+@@ -12,6 +12,7 @@
+ #include "base/i18n.h"
+ #include "shell/controlcenter/control_center_services.h"
+ #include "shell/controlcenter/level_slider.h"
++#include "shell/controlcenter/level_reading.h"
+ #include "shell/controlcenter/panel_style.h"
+ #include "shell/controlcenter/status_panel.h"
+ #include "shell/controlcenter/tiles.h"
+@@ -96,9 +97,16 @@
+     // TRANSLATORS: the title of the screen brightness slider.
+     m_brightness = addChild<TileSlider>(tr("Display"));
+     m_brightness->slider()->setRange(1, 100, 1);
++    m_brightness->setHasDetail(true);
++    m_brightness->onDetail = [this] {
++        // Closing the panel may clear this callback during dispatch.
++        if (auto openSettings = onDisplaySettings)
++            openSettings();
++    };
+     m_brightness->slider()->setIcon(panel::artwork("brightness", false));
+     m_brightness->setIcons(panel::artwork("brightness", true), panel::artwork("brightness", true));
+     m_brightness->slider()->onMoved = [this](double value) {
++        m_brightness->setValueText(std::to_string(int(std::lround(value))) + "%");
+         m_services.setBrightness(int(std::lround(value)));
+     };
+ 
+@@ -115,12 +123,13 @@
+     m_sound->slider()->onMoved = [this](double value) {
+         if (!m_services.hasSink())
+             return;
++        m_sound->setValueText(value == 0 ? tr("Muted") : std::to_string(int(std::lround(value * 100))) + "%");
+         m_services.setVolume(value);
+         m_services.setMuted(value == 0);
+     };
+ 
+     if (m_separate) {
+-        for (CardItem *pill : {m_wireless, m_bluetooth})
++        for (CardItem *pill : {m_wireless, m_bluetooth, m_ethernet})
+             pill->setShape(CardItem::Shape::Pill);
+         for (CardItem *circle : circles())
+             circle->setShape(CardItem::Shape::Circle);
+@@ -161,7 +170,8 @@
+     updateConnections();
+     m_wireless->setChecked(m_services.wirelessHardwareEnabled() && m_services.wirelessEnabled());
+     const std::string network = m_services.wirelessName();
+-    m_wireless->setStatus(!m_wireless->isChecked() ? tr("Off") : !network.empty() ? network : tr("On"));
++    m_wireless->setStatus(!m_wireless->isChecked() ? tr("Off") :
++        m_services.hotspotActive() ? tr("Hotspot") : !network.empty() ? network : tr("Not connected"));
+ 
+     m_bluetooth->setChecked(m_services.bluetoothEnabled());
+     m_bluetooth->setStatus(m_bluetooth->isChecked() ? tr("On") : tr("Off"));
+@@ -178,12 +188,19 @@
+     m_media->setState(m_services.media());
+ 
+     m_brightness->setVisible(m_services.brightnessEnabled());
+-    m_brightness->slider()->setValue(m_services.brightness());
++    const int brightness = brightnessPercent(m_services.brightness());
++    m_brightness->slider()->setValue(std::max(1, brightness));
++    if (!m_brightness->slider()->isPressed())
++        m_brightness->setValueText(std::to_string(brightness) + "%");
+ 
+     const bool sink = m_services.hasSink();
+     m_sound->setVisible(sink);
+-    m_sound->slider()->setValue(sink ? m_services.volume() : 0);
+-    m_sound->slider()->setIcon(panel::artwork(volumeIconName(sink, m_services.volume()), false));
++    const bool muted = sink && m_services.muted();
++    const auto reading = audioLevelReading(sink, muted, m_services.volume());
++    m_sound->slider()->setValue(reading.slider);
++    m_sound->slider()->setIcon(panel::artwork(volumeIconName(sink, reading.audible), false));
++    if (!m_sound->slider()->isPressed())
++        m_sound->setValueText(muted ? tr("Muted") : std::to_string(reading.percent) + "%");
+ 
+     requestLayout();
+     if (layoutHeight() != before && onHeightChanged)
+@@ -194,34 +211,38 @@
+ {
+     const bool bluetooth = m_services.bluetoothAvailable();
+     m_bluetooth->setVisible(bluetooth);
+-    if (m_separate) {
+-        m_wireless->setVisible(m_services.wirelessHardwareEnabled());
+-        m_ethernet->setVisible(false);
+-        return;
+-    }
+-
+     const NetworkDevices devices = m_services.networkDevices();
+     const bool ethernet = devices.ethernet != NetworkDevices::Ethernet::NoCarrier;
+-    m_wireless->setVisible(devices.wifi);
+-    m_ethernet->setVisible(ethernet && !(devices.wifi && bluetooth));
++    m_wireless->setVisible(m_separate ? m_services.wirelessHardwareEnabled() : devices.wifi);
++    m_ethernet->setVisible(ethernet);
+     m_ethernet->setChecked(devices.ethernet == NetworkDevices::Ethernet::Connected);
+     m_ethernet->setStatus(ethernetStatus(devices.ethernet));
+ 
+-    const bool hadConnections = !m_connections.empty();
++    if (m_separate)
++        return;
++
+     m_connections.clear();
+-    for (CardItem *card : {m_wireless, m_ethernet, m_bluetooth}) {
++    // Keep the two radio controls next to the media tile when all three
++    // are present. Ethernet gets its own full-width row below them.
++    for (CardItem *card : {m_wireless, m_bluetooth, m_ethernet}) {
+         if (card->isVisible())
+             m_connections.push_back(card);
+     }
+ 
+-    const bool hasConnections = !m_connections.empty();
+-    if (hasConnections == hadConnections)
+-        return;
+-    const double target = hasConnections ? kRowStep : 0;
++    if (!m_wireless->isVisible() && m_connections.size() == 2)
++        std::swap(m_connections[0], m_connections[1]);
++
++    const double target = m_connections.empty() ? 0 : kRowStep;
++    const double extraTarget = m_connections.size() > 2 ? kRowStep : 0;
++    if (target == m_connectionTarget && extraTarget == m_extraConnectionTarget)
++        return;
++    m_connectionTarget = target;
++    m_extraConnectionTarget = extraTarget;
+     if (!window() || !isVisible()) {
+         if (m_resize)
+             m_resize->stop();
+         m_connectionExtent = target;
++        m_extraConnectionExtent = extraTarget;
+         return;
+     }
+ 
+@@ -231,8 +252,11 @@
+         m_resize->setEasing(ui::Animation::Easing::Linear);
+     }
+     m_resize->stop();
+-    m_resize->onUpdate = [this, from = m_connectionExtent, target](double t) {
+-        m_connectionExtent = from + (target - from) * panel::glide(t);
++    m_resize->onUpdate = [this, from = m_connectionExtent, extraFrom = m_extraConnectionExtent,
++                          target, extraTarget](double t) {
++        const double progress = panel::glide(t);
++        m_connectionExtent = from + (target - from) * progress;
++        m_extraConnectionExtent = extraFrom + (extraTarget - extraFrom) * progress;
+         requestLayout();
+         if (onHeightChanged)
+             onHeightChanged();
+@@ -243,7 +267,7 @@
+ std::vector<CardItem *> ControlCenterView::pills() const
+ {
+     std::vector<CardItem *> result;
+-    for (CardItem *card : {m_wireless, m_bluetooth}) {
++    for (CardItem *card : {m_wireless, m_bluetooth, m_ethernet}) {
+         if (card->isVisible())
+             result.push_back(card);
+     }
+@@ -265,6 +289,8 @@
+     if (m_users->isVisible())
+         heights.push_back(m_users->heightForWidth(kSeparateWidth));
+     heights.push_back(2 * cell + gap);
++    if (pills().size() > 2)
++        heights.push_back(cell);
+     for (const TileSlider *slider : {m_brightness, m_sound}) {
+         if (slider->isVisible())
+             heights.push_back(slider->heightForWidth(kSeparateWidth));
+@@ -290,13 +316,20 @@
+     }
+ 
+     const double half = 2 * cell + gap;
+-    double pillY = y;
+-    for (CardItem *pill : pills()) {
+-        pill->setGeometry({0, pillY, half, cell});
++    const auto connections = pills();
++    // One or no radio tiles should not leave an awkward top-aligned blank.
++    double pillY = y + (connections.size() == 1 ? (half - cell) / 2 : 0);
++    for (size_t i = 0; i < std::min<size_t>(2, connections.size()); ++i) {
++        connections[i]->setGeometry({0, pillY, half, cell});
+         pillY += cell + gap;
+     }
+-    m_media->setGeometry({half + gap, y, half, half});
++    const double mediaX = connections.empty() ? (kSeparateWidth - half) / 2 : half + gap;
++    m_media->setGeometry({mediaX, y, half, half});
+     y += half + gap;
++    if (connections.size() > 2) {
++        connections[2]->setGeometry({0, y, kSeparateWidth, cell});
++        y += cell + gap;
++    }
+ 
+     for (TileSlider *slider : {m_brightness, m_sound}) {
+         if (!slider->isVisible())
+@@ -374,7 +407,7 @@
+     std::vector<double> heights;
+     if (m_users->isVisible())
+         heights.push_back(m_users->heightForWidth(width));
+-    heights.push_back(CardItem::kHeight + m_connectionExtent);
++    heights.push_back(CardItem::kHeight + m_connectionExtent + m_extraConnectionExtent);
+     heights.push_back(CardItem::kHeight + kRowStep);
+     if (m_brightness->isVisible())
+         heights.push_back(m_brightness->heightForWidth(width));
+@@ -422,7 +455,7 @@
+     const double area = CardItem::kHeight + m_connectionExtent;
+     for (CardItem *card : m_connections)
+         card->setClipsChildren(m_connectionExtent < kRowStep);
+-    if (m_connections.size() == 2) {
++    if (m_connections.size() >= 2) {
+         const double row = (area - kGap) / 2;
+         m_connections[0]->setGeometry({kGap, y, kColumn, row});
+         m_connections[1]->setGeometry({kGap, y + row + kGap, kColumn, row});
+@@ -434,6 +467,11 @@
+         m_media->setGeometry({kGap, y + m_connectionExtent, width, CardItem::kHeight});
+     }
+     y += area + kGap;
++    if (m_connections.size() > 2) {
++        m_connections[2]->setClipsChildren(m_extraConnectionExtent < kRowStep);
++        m_connections[2]->setGeometry({kGap, y, width, std::max(0.0, m_extraConnectionExtent - kGap)});
++    }
++    y += m_extraConnectionExtent;
+ 
+     int index = 0;
+     for (CardItem *card : circles()) {
+--- a/src/shell/controlcenter/control_center_view.h
++++ b/src/shell/controlcenter/control_center_view.h
+@@ -73,6 +73,7 @@
+     std::function<void()> onEthernetDetail;
+     std::function<void()> onBluetoothDetail;
+     std::function<void()> onSoundDetail;
++    std::function<void()> onDisplaySettings;
+     std::function<void()> onHeightChanged;
+ 
+ protected:
+@@ -104,6 +105,9 @@
+     TileSlider *m_sound;
+     std::vector<CardItem *> m_connections;
+     double m_connectionExtent = 0;
++    double m_extraConnectionExtent = 0;
++    double m_connectionTarget = 0;
++    double m_extraConnectionTarget = 0;
+     std::unique_ptr<ui::Animation> m_resize;
+     ui::View *m_detailSource = nullptr;
+     bool m_darkModeShown = false;
+--- /dev/null
++++ b/src/shell/controlcenter/level_reading.h
+@@ -0,0 +1,35 @@
++// SPDX-License-Identifier: BSD-3-Clause
++#pragma once
++
++#include <algorithm>
++#include <cmath>
++#include <limits>
++
++namespace cutefish::shell {
++
++struct AudioLevelReading {
++    // The slider stays within its actual 0..1 range, even if PipeWire
++    // reports amplification above 100%. The label reports that actual level.
++    double slider = 0;
++    double audible = 0;
++    int percent = 0;
++};
++
++// A mute is a separate backend state: never write zero just because it was
++// observed. Leave the backend's remembered volume intact.
++inline AudioLevelReading audioLevelReading(bool available, bool muted, double volume)
++{
++    if (!available || !std::isfinite(volume) || volume < 0)
++        return {};
++    const int percent = static_cast<int>(std::round(std::min(volume * 100,
++        double(std::numeric_limits<int>::max()))));
++    const double audible = muted ? 0 : volume;
++    return {std::clamp(audible, 0.0, 1.0), audible, percent};
++}
++
++inline int brightnessPercent(int value)
++{
++    return std::clamp(value, 0, 100);
++}
++
++} // namespace cutefish::shell
+--- a/src/shell/controlcenter/level_slider.cpp
++++ b/src/shell/controlcenter/level_slider.cpp
+@@ -358,6 +358,7 @@
+ {
+     m_title = addChild<ui::Label>(std::move(title));
+     m_title->setElide(ui::Label::Elide::Right);
++    m_title->setWeight(600);
+     m_chevron = addChild<DetailChevron>();
+     m_chevron->setVisible(false);
+     m_slider = addChild<LevelSlider>();
+@@ -365,6 +366,11 @@
+     m_large = addChild<SvgIcon>();
+     m_small->setVisible(false);
+     m_large->setVisible(false);
++    m_readout = addChild<ui::Label>();
++    m_readout->setName("level-value");
++    m_readout->setElide(ui::Label::Elide::Right);
++    m_readout->setWeight(500);
++    m_readout->setVisible(false);
+ }
+ 
+ TileSlider::~TileSlider() = default;
+@@ -374,7 +380,7 @@
+     if (module == m_module)
+         return;
+     m_module = module;
+-    m_title->setWeight(module ? panel::kModuleTitleWeight : 400);
++    m_title->setWeight(module ? panel::kModuleTitleWeight : 600);
+     m_slider->setLine(module);
+     m_small->setVisible(module);
+     m_large->setVisible(module);
+@@ -410,6 +416,20 @@
+     requestLayout();
+ }
+ 
++void TileSlider::setValueText(std::string value)
++{
++    if (value == m_readout->text())
++        return;
++    m_readout->setText(std::move(value));
++    m_readout->setVisible(!m_readout->text().empty());
++    requestLayout();
++}
++
++const std::string &TileSlider::valueText() const
++{
++    return m_readout->text();
++}
++
+ void TileSlider::setHasDetail(bool detail)
+ {
+     if (detail == m_hasDetail)
+@@ -417,6 +437,7 @@
+     m_hasDetail = detail;
+     setTracksHover(detail || m_module);
+     m_chevron->setVisible(detail);
++    m_chevron->setShown(detail);
+     requestLayout();
+ }
+ 
+@@ -475,7 +496,17 @@
+     m_small->setTint(ink);
+     m_large->setTint(ink);
+     const double chevron = DetailChevron::kModuleSize;
+-    layoutModule(width, scale, kModulePadding + chevron, m_title, m_small, m_large, m_slider);
++    const double spacing = ui::Theme::current().smallSpacing;
++    m_readout->setFontSize(ui::Theme::current().smallFontSize());
++    m_readout->setColor(panel::secondaryTextColor(this));
++    const double readoutWidth = m_readout->isVisible()
++        ? std::min(m_readout->sizeHint().width, std::max(0.0, width / 3)) : 0;
++    const double readoutRight = width - kModuleTrailing - (m_hasDetail ? chevron + spacing : 0);
++    const double trailing = width - readoutRight + (readoutWidth > 0 ? readoutWidth + spacing : 0);
++    layoutModule(width, scale, trailing, m_title, m_small, m_large, m_slider);
++    const double baseline = m_title->geometry().y + m_title->baselineOffset();
++    m_readout->setGeometry({readoutRight - readoutWidth, alignedLabelTop(m_readout, baseline, scale),
++                            readoutWidth, m_readout->sizeHint().height});
+     // Across from the title's capitals.
+     const double capCentre = m_title->geometry().y + m_title->baselineOffset() - m_title->capHeight() / 2;
+     m_chevron->setColor(panel::moduleChevronColor(this));
+@@ -501,8 +532,18 @@
+         m_chevron->setGeometry({padding + width - size, snapToDevice(capCenter - size / 2, scale), size, size});
+         trailing = size + ui::Theme::current().smallSpacing;
+     }
++    m_readout->setFontSize(ui::Theme::current().smallFontSize());
++    m_readout->setColor(panel::secondaryTextColor(this));
++    const double readoutWidth = m_readout->isVisible()
++        ? std::min(m_readout->sizeHint().width, std::max(0.0, width / 3)) : 0;
++    const double readoutRight = padding + width - trailing;
++    if (readoutWidth > 0)
++        trailing += readoutWidth + ui::Theme::current().smallSpacing;
+     m_title->setColor(panel::ink(this));
+     layoutTitled(m_title, m_slider, geometry().width, scale, trailing);
++    const double baseline = m_title->geometry().y + m_title->baselineOffset();
++    m_readout->setGeometry({readoutRight - readoutWidth, alignedLabelTop(m_readout, baseline, scale),
++                            readoutWidth, m_readout->sizeHint().height});
+ }
+ 
+ void TileSlider::paint(ui::Painter &painter)
+@@ -513,7 +554,6 @@
+ void TileSlider::hoverChanged()
+ {
+     updateKnob();
+-    m_chevron->setShown(m_hasDetail && isHovered());
+ }
+ 
+ void TileSlider::pointerPress(const ui::PointerEvent &event)
+--- a/src/shell/controlcenter/level_slider.h
++++ b/src/shell/controlcenter/level_slider.h
+@@ -159,6 +159,8 @@
+ 
+     LevelSlider *slider() const { return m_slider; }
+     void setTitle(std::string title);
++    void setValueText(std::string value);
++    const std::string &valueText() const;
+     void setHasDetail(bool detail);
+     bool hasDetail() const { return m_hasDetail; }
+     DetailChevron *chevron() const { return m_chevron; }
+@@ -186,6 +188,7 @@
+     void updateKnob();
+ 
+     ui::Label *m_title;
++    ui::Label *m_readout;
+     DetailChevron *m_chevron;
+     LevelSlider *m_slider;
+     SvgIcon *m_small;
+--- a/src/shell/controlcenter/panel_style.cpp
++++ b/src/shell/controlcenter/panel_style.cpp
+@@ -108,7 +108,7 @@
+ 
+ ui::Color tileColor(const ui::View *view)
+ {
+-    return dark(view) ? rgba(1, 1, 1, 0.12) : rgba(1, 1, 1, 0.55);
++    return dark(view) ? rgba(1, 1, 1, 0.15) : rgba(1, 1, 1, 0.68);
+ }
+ 
+ ui::Color tileInkColor(const ui::View *view)
+@@ -118,12 +118,14 @@
+ 
+ ui::Color secondaryTextColor(const ui::View *view)
+ {
+-    return dark(view) ? rgba(1, 1, 1, 0.6) : palette(view).disabledText;
++    return dark(view) ? rgba(1, 1, 1, 0.75) : palette(view).text.withAlpha(0.72);
+ }
+ 
+ render::GlassParams panelGlass(bool dark)
+ {
+-    return dark ? popupGlass(0.17, 0.17, 0.19, 0.6) : popupGlass(1, 1, 1, 0.6);
++    // Status panels carry text, controls and changing readings; increase
++    // the default frost's tint without extra blur passes or heavier geometry.
++    return dark ? popupGlass(0.17, 0.17, 0.19, 0.72) : popupGlass(1, 1, 1, 0.72);
+ }
+ 
+ render::GlassParams panelGlass()
+--- a/src/shell/controlcenter/status_panel.cpp
++++ b/src/shell/controlcenter/status_panel.cpp
+@@ -400,6 +400,8 @@
+ 
+ void StatusPanelView::setTitleDetail(std::string detail)
+ {
++    if (m_detail->text() == detail)
++        return;
+     m_detail->setVisible(!detail.empty());
+     m_detail->setText(std::move(detail));
+     requestLayout();
+--- a/src/shell/controlcenter/status_panel.h
++++ b/src/shell/controlcenter/status_panel.h
+@@ -125,6 +125,7 @@
+     ui::View *settingsLink() const;
+     const std::string &settingsText() const;
+     ui::Label *titleLabel() const { return m_title; }
++    ui::Label *titleDetailLabel() const { return m_detail; }
+     // In the panel's coordinates.
+     double footerLineY() const;
+ 
+--- a/src/shell/controlcenter/status_panels.cpp
++++ b/src/shell/controlcenter/status_panels.cpp
+@@ -7,6 +7,7 @@
+ 
+ #include "base/i18n.h"
+ #include "shell/controlcenter/level_slider.h"
++#include "shell/controlcenter/level_reading.h"
+ #include "shell/controlcenter/panel_style.h"
+ #include "shell/controlcenter/status_panel.h"
+ #include "shell/controlcenter/tiles.h"
+@@ -273,6 +274,7 @@
+     m_slider->onMoved = [this](double value) {
+         if (!this->services().hasSink())
+             return;
++        setTitleDetail(value == 0 ? tr("Muted") : std::to_string(int(std::lround(value * 100))) + "%");
+         this->services().setVolume(value);
+         this->services().setMuted(value == 0);
+     };
+@@ -306,8 +308,12 @@
+     const bool sink = services.hasSink();
+     m_noOutput->setVisible(!sink);
+     m_slider->setVisible(sink);
+-    m_slider->setValue(sink ? services.volume() : 0);
+-    m_slider->setIcon(panel::artwork(volumeIconName(sink, services.volume()), false));
++    const bool muted = sink && services.muted();
++    const auto reading = audioLevelReading(sink, muted, services.volume());
++    m_slider->setValue(reading.slider);
++    m_slider->setIcon(panel::artwork(volumeIconName(sink, reading.audible), false));
++    if (!m_slider->isPressed())
++        setTitleDetail(!sink ? std::string() : muted ? tr("Muted") : std::to_string(reading.percent) + "%");
+     if (m_low) {
+         m_low->setVisible(sink);
+         m_high->setVisible(sink);
+--- a/tests/shell/controlcenter_layout_test.cpp
++++ b/tests/shell/controlcenter_layout_test.cpp
+@@ -6,6 +6,8 @@
+ 
+ #include "fake_control_center_services.h"
+ #include "shell/controlcenter/control_center_view.h"
++#include "shell/controlcenter/level_reading.h"
++#include "shell/controlcenter/level_slider.h"
+ #include "shell/controlcenter/tiles.h"
+ #include "shell/shell_data.h"
+ #include "shell/shell_style.h"
+@@ -47,9 +49,10 @@
+         bool carrier;
+         Card first;
+         Card second;
++        Card third = None;
+     };
+     const Case cases[] = {
+-        {true, true, true, Wifi, Bluetooth},
++        {true, true, true, Wifi, Bluetooth, Wired},
+         {true, true, false, Wifi, Bluetooth},
+         {true, false, true, Wifi, Wired},
+         {true, false, false, Wifi, None},
+@@ -79,7 +82,7 @@
+         shell::CardItem *cards[] = {view->wirelessCard(), view->ethernetCard(), view->bluetoothCard()};
+         for (int i = 0; i < None; ++i) {
+             const auto *card = cards[i];
+-            const bool shown = row.first == i || row.second == i;
++            const bool shown = row.first == i || row.second == i || row.third == i;
+             EXPECT_EQ(shown, card->isVisible());
+             if (!shown)
+                 continue;
+@@ -112,7 +115,9 @@
+                 EXPECT_EQ(ui::RectF(10, 10, 310, 56), cards[row.first]->geometry());
+             EXPECT_EQ(ui::RectF(10, row.first == None ? 10 : 76, 310, 56), media->geometry());
+         }
+-        EXPECT_EQ(row.first == None ? 76 : 142, view->darkModeCard()->geometry().y);
++        if (row.third != None)
++            EXPECT_EQ(ui::RectF(10, 142, 310, 56), cards[row.third]->geometry());
++        EXPECT_EQ(row.first == None ? 76 : row.third != None ? 208 : 142, view->darkModeCard()->geometry().y);
+         services.adjustable = services.sink = false;
+         view->refresh();
+         window.setSize({view->width(), view->windowHeight(1.75)});
+@@ -180,3 +185,21 @@
+         }
+     }
+ }
++
++TEST(ControlCenterLayout, AudioReadingsKeepMuteSeparateFromRememberedVolume)
++{
++    using shell::audioLevelReading;
++    EXPECT_DOUBLE_EQ(0.36, audioLevelReading(true, false, 0.36).slider);
++    EXPECT_EQ(36, audioLevelReading(true, false, 0.36).percent);
++    const auto muted = audioLevelReading(true, true, 0.80);
++    EXPECT_DOUBLE_EQ(0, muted.slider);
++    EXPECT_DOUBLE_EQ(0, muted.audible);
++    EXPECT_EQ(80, muted.percent);
++    const auto amplified = audioLevelReading(true, false, 1.25);
++    EXPECT_DOUBLE_EQ(1, amplified.slider);
++    EXPECT_EQ(125, amplified.percent);
++    EXPECT_EQ(0, audioLevelReading(false, false, 1).percent);
++    EXPECT_EQ(0, audioLevelReading(true, false, -1).percent);
++    EXPECT_EQ(100, shell::brightnessPercent(120));
++    EXPECT_EQ(0, shell::brightnessPercent(-1));
++}
+--- a/tests/shell/controlcenter_test.cpp
++++ b/tests/shell/controlcenter_test.cpp
+@@ -387,7 +387,7 @@
+ 
+     shell::TileSlider *sound = view->soundSlider();
+     EXPECT_TRUE(sound->hasDetail());
+-    EXPECT_FALSE(view->brightnessSlider()->hasDetail());
++    EXPECT_TRUE(view->brightnessSlider()->hasDetail());
+     const base::PointF soundCentre = centre(Panel::ControlCenter, sound);
+     move(soundCentre.x(), soundCentre.y());
+     frames(std::chrono::milliseconds(200));
+@@ -2103,3 +2103,76 @@
+     ASSERT_FALSE(services->settings.empty());
+     EXPECT_EQ((std::vector<std::string> {"-m", "ethernet"}), services->settings.back());
+ }
++
++TEST_F(ControlCenterTest, ReadoutsFollowActualMuteWithoutWritingRememberedVolume)
++{
++    services->volumeValue = 0.8;
++    services->mutedValue = true;
++    center->openPanel(Panel::ControlCenter, bar.get(), item(178));
++    frame();
++    auto *view = center->controlCenterView();
++    ASSERT_NE(nullptr, view);
++    EXPECT_EQ("Muted", view->soundSlider()->valueText());
++    EXPECT_DOUBLE_EQ(0, view->soundSlider()->slider()->position());
++    EXPECT_DOUBLE_EQ(0.8, services->volumeValue);
++    EXPECT_EQ("63%", view->brightnessSlider()->valueText());
++    services->mutedValue = false;
++    services->changed();
++    frame();
++    EXPECT_EQ("80%", view->soundSlider()->valueText());
++    EXPECT_DOUBLE_EQ(0.8, view->soundSlider()->slider()->position());
++
++    services->volumeValue = 1.25;
++    services->changed();
++    frame();
++    EXPECT_EQ("125%", view->soundSlider()->valueText());
++    EXPECT_DOUBLE_EQ(1, view->soundSlider()->slider()->position());
++    center->closePanels();
++    frame();
++
++    services->mutedValue = true;
++    center->openPanel(Panel::Volume, bar.get(), item(178));
++    frame();
++    auto *detail = static_cast<shell::VolumePanel *>(center->statusPanel(Panel::Volume));
++    ASSERT_NE(nullptr, detail);
++    EXPECT_DOUBLE_EQ(0, detail->slider()->position());
++    EXPECT_EQ("Muted", detail->titleDetailLabel()->text());
++    EXPECT_DOUBLE_EQ(1.25, services->volumeValue);
++}
++
++TEST_F(ControlCenterTest, DisplaySettingsOpensFromBrightnessTitle)
++{
++    center->openPanel(Panel::ControlCenter, bar.get(), item(178));
++    frame();
++    auto *view = center->controlCenterView();
++    ASSERT_TRUE(view->brightnessSlider()->hasDetail());
++    clickView(Panel::ControlCenter, view->brightnessSlider()->titleLabel());
++    frame();
++    EXPECT_FALSE(center->isOpen(Panel::ControlCenter));
++    ASSERT_FALSE(services->settings.empty());
++    EXPECT_EQ((std::vector<std::string>{"-m", "display"}), services->settings.back());
++    EXPECT_EQ(0, services->brightnessWrites);
++}
++
++TEST_F(ControlCenterTest, EthernetGetsItsOwnRowWhileBothRadiosStayAvailable)
++{
++    using Ethernet = shell::NetworkDevices::Ethernet;
++    center->openPanel(Panel::ControlCenter, bar.get(), item(178));
++    frame();
++    auto *view = center->controlCenterView();
++    const auto height = view->windowHeight(1);
++    EXPECT_FALSE(view->ethernetCard()->isVisible());
++    services->ethernet = Ethernet::Connected;
++    services->changed();
++    frames(std::chrono::milliseconds(450));
++    EXPECT_TRUE(view->wirelessCard()->isVisible());
++    EXPECT_TRUE(view->bluetoothCard()->isVisible());
++    EXPECT_TRUE(view->ethernetCard()->isVisible());
++    EXPECT_DOUBLE_EQ(310, view->ethernetCard()->geometry().width);
++    EXPECT_DOUBLE_EQ(height + 66, view->windowHeight(1));
++    services->ethernet = Ethernet::NoCarrier;
++    services->changed();
++    frames(std::chrono::milliseconds(450));
++    EXPECT_FALSE(view->ethernetCard()->isVisible());
++    EXPECT_DOUBLE_EQ(height, view->windowHeight(1));
++}

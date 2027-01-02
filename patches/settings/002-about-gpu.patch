@@ -1,0 +1,318 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -36,6 +36,7 @@
+ # tests build on them without a window.
+ set(SETTINGS_CORE_PAGE_SOURCES
+     about/aboutinfo.cpp
++    about/aboutgpu.cpp
+     about/devicename.cpp
+     accounts/accountorder.cpp
+     accounts/password.cpp
+--- a/src/pages/about/aboutcomputer.cpp
++++ b/src/pages/about/aboutcomputer.cpp
+@@ -2,9 +2,7 @@
+ 
+ #include "pages/about/aboutcomputer.h"
+ 
+-#include <filesystem>
+ #include <fstream>
+-#include <set>
+ #include <string>
+ #include <vector>
+ 
+@@ -12,6 +10,7 @@
+ #include "base/i18n.h"
+ #include "base/process.h"
+ #include "pages/about/aboutinfo.h"
++#include "pages/about/aboutgpu.h"
+ #include "ui/application.h"
+ #include "ui/cell_layout.h"
+ #include "ui/dialog_window.h"
+@@ -59,32 +58,6 @@
+     return isPort && installed ? version : std::string();
+ }
+ 
+-// The kernel driver is reliably available without a GL context or a PCI
+-// database. Do not call it the GPU model; hybrid machines may have several.
+-std::string graphicsDrivers()
+-{
+-    namespace fs = std::filesystem;
+-    std::error_code ec;
+-    std::set<std::string> names;
+-    for (fs::directory_iterator it("/sys/class/drm", ec), end; !ec && it != end; it.increment(ec)) {
+-        const std::string card = it->path().filename().string();
+-        if (!card.starts_with("card") || card.size() <= 4
+-            || card.find_first_not_of("0123456789", 4) != std::string::npos)
+-            continue;
+-        std::error_code linkError;
+-        const auto driver = fs::read_symlink(it->path() / "device/driver", linkError);
+-        if (!linkError && !driver.filename().empty())
+-            names.insert(driver.filename().string());
+-    }
+-    std::string result;
+-    for (const auto& name : names) {
+-        if (!result.empty())
+-            result += ", ";
+-        result += name;
+-    }
+-    return result;
+-}
+-
+ } // namespace
+ 
+ int runAboutComputer(Application& application)
+@@ -118,7 +91,8 @@
+     addInfo(tr("Cutefish port version"), portVersion());
+     addInfo(tr("Processor"), about::processor());
+     addInfo(tr("RAM"), about::memorySize());
+-    addInfo(tr("Graphics driver"), graphicsDrivers());
++    const auto graphics = about::graphicsInfo();
++    addInfo(tr("Graphics"), graphics.model.empty() ? tr("Unknown") : graphics.model);
+     addInfo(tr("System type"), about::architecture());
+     addInfo(tr("Kernel version"), about::kernelVersion());
+     addInfo(tr("Internal storage"), about::internalStorage());
+--- /dev/null
++++ b/src/pages/about/aboutgpu.cpp
+@@ -0,0 +1,164 @@
++// SPDX-License-Identifier: BSD-3-Clause
++#include "pages/about/aboutgpu.h"
++
++#include <algorithm>
++#include <cctype>
++#include <filesystem>
++#include <fstream>
++#include <set>
++#include <string_view>
++
++namespace settings::about {
++namespace {
++namespace fs = std::filesystem;
++
++std::string readLine(const fs::path& path)
++{
++    std::ifstream file(path);
++    std::string line;
++    std::getline(file, line);
++    return line;
++}
++
++std::string pciId(std::string id)
++{
++    if (id.starts_with("0x") || id.starts_with("0X"))
++        id.erase(0, 2);
++    if (id.size() != 4 || id.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
++        return {};
++    for (char& c : id)
++        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
++    return id;
++}
++
++std::string trim(std::string value)
++{
++    const auto first = value.find_first_not_of(" \t\r\n");
++    if (first == std::string::npos)
++        return {};
++    return value.substr(first, value.find_last_not_of(" \t\r\n") - first + 1);
++}
++
++std::string combineName(std::string vendor, std::string name)
++{
++    // pci.ids commonly stores a codename followed by the display name.
++    // Prefer a bracketed name when present; preserve the vendor prefix.
++    const auto left = name.rfind('[');
++    const auto right = name.rfind(']');
++    if (left != std::string::npos && right == name.size() - 1 && right > left + 1)
++        name = trim(name.substr(left + 1, right - left - 1));
++    vendor = trim(vendor);
++    for (const std::string_view suffix : {" Corporation", " Inc.", " Inc", " Ltd."}) {
++        if (vendor.ends_with(suffix)) {
++            vendor.resize(vendor.size() - suffix.size());
++            break;
++        }
++    }
++    if (vendor.empty() || name.starts_with(vendor))
++        return name;
++    return vendor + " " + name;
++}
++
++std::string join(const std::set<std::string>& names)
++{
++    std::string result;
++    for (const auto& name : names) {
++        if (!result.empty())
++            result += ", ";
++        result += name;
++    }
++    return result;
++}
++
++std::string databaseName(const fs::path& devicePath, const std::string& vendor, const std::string& device)
++{
++    for (const char* path : {"/usr/share/misc/pci.ids", "/usr/share/hwdata/pci.ids",
++                             "/usr/share/pci.ids", "/usr/share/pciutils/pci.ids"}) {
++        std::ifstream file(path);
++        if (!file)
++            continue;
++        auto name = pciGraphicsName(file, vendor, device);
++        if (!name.empty())
++            return name;
++    }
++
++    // udev may have the same PCI descriptions even without a text pci.ids.
++    std::error_code ec;
++    const auto path = fs::canonical(devicePath, ec);
++    if (!ec) {
++        std::ifstream udev("/run/udev/data/+pci:" + path.filename().string());
++        std::string line, vendorName, modelName;
++        while (std::getline(udev, line)) {
++            constexpr std::string_view vendorKey = "E:ID_VENDOR_FROM_DATABASE=";
++            constexpr std::string_view modelKey = "E:ID_MODEL_FROM_DATABASE=";
++            if (line.starts_with(vendorKey))
++                vendorName = line.substr(vendorKey.size());
++            else if (line.starts_with(modelKey))
++                modelName = line.substr(modelKey.size());
++        }
++        if (!modelName.empty())
++            return combineName(vendorName, modelName);
++    }
++    return "PCI " + vendor + ":" + device;
++}
++} // namespace
++
++std::string pciGraphicsName(std::istream& database, std::string vendor, std::string device)
++{
++    vendor = pciId(vendor);
++    device = pciId(device);
++    if (vendor.empty() || device.empty())
++        return {};
++    std::string vendorName, line;
++    bool matched = false;
++    while (std::getline(database, line)) {
++        if (line.empty() || line[0] == '#')
++            continue;
++        if (line[0] != '\t' && line.size() > 4 && (line[4] == ' ' || line[4] == '\t')) {
++            const auto id = pciId(line.substr(0, 4));
++            if (id.empty())
++                continue;
++            if (matched)
++                break;
++            matched = id == vendor;
++            if (matched)
++                vendorName = trim(line.substr(4));
++        } else if (matched && line.size() > 5 && line[0] == '\t' && line[1] != '\t'
++                   && (line[5] == ' ' || line[5] == '\t') && pciId(line.substr(1, 4)) == device) {
++            const auto name = trim(line.substr(5));
++            if (!name.empty())
++                return combineName(vendorName, name);
++        }
++    }
++    return {};
++}
++
++GraphicsInfo graphicsInfo()
++{
++    std::set<std::string> models, drivers;
++    std::error_code ec;
++    for (fs::directory_iterator it("/sys/class/drm", ec), end; !ec && it != end; it.increment(ec)) {
++        const std::string card = it->path().filename().string();
++        if (!card.starts_with("card") || card.size() <= 4
++            || card.find_first_not_of("0123456789", 4) != std::string::npos)
++            continue;
++        const auto path = it->path() / "device";
++        const auto vendor = pciId(readLine(path / "vendor"));
++        const auto device = pciId(readLine(path / "device"));
++        std::error_code linkError;
++        const auto driver = fs::read_symlink(path / "driver", linkError);
++        if (!linkError && !driver.filename().empty())
++            drivers.insert(driver.filename().string());
++        if (!vendor.empty() && !device.empty()) {
++            models.insert(databaseName(path, vendor, device));
++        } else {
++            // Non-PCI GPUs may expose a readable model in sysfs.
++            const auto model = trim(readLine(path / "model"));
++            if (!model.empty())
++                models.insert(model);
++        }
++    }
++    return {join(models), join(drivers)};
++}
++
++} // namespace settings::about
+--- /dev/null
++++ b/src/pages/about/aboutgpu.h
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: BSD-3-Clause
++#pragma once
++
++#include <iosfwd>
++#include <string>
++
++namespace settings::about {
++
++struct GraphicsInfo {
++    std::string model;
++    std::string driver;
++};
++
++// The PCI database is local and optional. IDs are four hexadecimal digits.
++std::string pciGraphicsName(std::istream& database, std::string vendor, std::string device);
++GraphicsInfo graphicsInfo();
++
++} // namespace settings::about
+--- a/src/pages/about/aboutpage.cpp
++++ b/src/pages/about/aboutpage.cpp
+@@ -5,6 +5,7 @@
+ 
+ #include "base/i18n.h"
+ #include "pages/about/aboutinfo.h"
++#include "pages/about/aboutgpu.h"
+ #include "pages/about/devicename.h"
+ #include "ui/label.h"
+ #include "ui/cell_layout.h"
+@@ -104,6 +105,11 @@
+         card->addChild<InfoRow>(tr("Kernel version"), about::kernelVersion())->setName("about:info");
+         card->addChild<InfoRow>(tr("Processor"), about::processor())->setName("about:info");
+         card->addChild<InfoRow>(tr("RAM"), about::memorySize())->setName("about:info");
++        const auto graphics = about::graphicsInfo();
++        if (!graphics.model.empty())
++            card->addChild<InfoRow>(tr("Graphics"), graphics.model)->setName("about:info");
++        if (!graphics.driver.empty())
++            card->addChild<InfoRow>(tr("Graphics driver"), graphics.driver)->setName("about:info");
+         card->addChild<InfoRow>(tr("Internal storage"), about::internalStorage())->setName("about:info");
+ 
+         Card* licensesCard = content()->addChild<Card>(Card::Style::List);
+--- a/tests/logic/about_test.cpp
++++ b/tests/logic/about_test.cpp
+@@ -2,8 +2,10 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+ #include <gtest/gtest.h>
++#include <sstream>
+ 
+ #include "pages/about/aboutinfo.h"
++#include "pages/about/aboutgpu.h"
+ #include "pages/about/devicename.h"
+ 
+ TEST(AboutPage, NamesTheDeviceAsHostnamedDoes)
+@@ -33,3 +35,21 @@
+     EXPECT_EQ(computerModel("", "", "", "Board Model B"), "Board Model B");
+     EXPECT_EQ(computerModel("Default string", "Default string", "Default string", ""), "");
+ }
++
++TEST(AboutPage, ResolvesGraphicsModelsWithoutConfusingDriversOrSubsystems)
++{
++    const std::string fixture =
++        "1002  AMD\n"
++        "\t1234  Example GPU\n"
++        "8086  Intel Corporation\n"
++        "\t3ea0  WhiskeyLake-U GT2 [UHD Graphics 620]\n"
++        "\t\t1028 1234  Dell subsystem\n"
++        "10de  NVIDIA Corporation\n"
++        "\t3ea0  Unrelated device\n";
++    using settings::about::pciGraphicsName;
++    std::istringstream intel(fixture), amd(fixture), absent(fixture), invalid(fixture);
++    EXPECT_EQ(pciGraphicsName(intel, "0x8086", "3EA0"), "Intel UHD Graphics 620");
++    EXPECT_EQ(pciGraphicsName(amd, "1002", "1234"), "AMD Example GPU");
++    EXPECT_TRUE(pciGraphicsName(absent, "8086", "ffff").empty());
++    EXPECT_TRUE(pciGraphicsName(invalid, "bad", "3ea0").empty());
++}
