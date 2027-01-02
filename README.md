@@ -12,6 +12,52 @@ This project builds Cutefish from upstream source, adapts it to Ubuntu, and pack
 - **Application integration** — Adapts the desktop session for Snap applications and improves GTK theme integration.
 - **Ubuntu packaging** — Builds the desktop, login manager, Plymouth boot theme, toolkit, and bundled applications together. The `cutefish-desktop-ubuntu` metapackage groups the desktop packages for installation.
 
+## R3 desktop changes
+
+Cutefish already provides the Wayland compositor, desktop shell, transparent menu bar, global menus, Control Center, Dock, application grouping, Overview, launcher and native applications. The port keeps Cutefish Terminal and builds on the desktop's existing translucency and blur effects.
+
+### Shell and window management
+
+- **System menu** includes About Computer, recent applications for the current session and Force Quit. Force Quit asks for confirmation and lists eligible native Wayland applications. Protected desktop processes are excluded.
+- **Menu bar and Control Center** receive layout and contrast adjustments, along with changes to the volume slider. Dock refinements focus on menus, tooltips and keyboard focus.
+- **Window switching** includes changes to switching between applications and cycling through windows of the same application. Check Keyboard Shortcuts for the active bindings.
+
+### Cutefish Search
+
+Press **Super+Space** to open or close Search. The panel runs inside the shell and stays out of the Dock and window switcher. Click outside it or press **Esc** to dismiss it. The existing app launcher remains available separately.
+
+Search for an application, file or settings page, enter a calculation such as `17*3`, or try `weather Metro`. Use the arrow keys to select a result and **Enter** to open it.
+
+Change the binding under **Settings → Keyboard → Keyboard Shortcuts → General → Show Cutefish Search**. Hiding the Search icon under **Settings → Menu Bar** leaves the shortcut active.
+
+### Desktop widgets and Weather
+
+Use **Edit Widgets** to add or remove Clock, Calendar, Weather, Battery, Memory and Storage widgets. Drag a widget to reposition it. The grid aligns tiles on drop and saves their positions across sessions.
+
+Right-click a Weather widget to change its location. Two widgets can show different cities. Open Weather to search for and save cities, review hourly conditions and check the ten-day forecast. Saved locations remain available offline. Refreshing forecast data requires a connection.
+
+Weather data comes from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Location data comes from [GeoNames](https://www.geonames.org/).
+
+### Files
+
+View options control the path and status bars. In List view, drag a header divider to resize a column. Columns view keeps parent folders visible and supports horizontal scrolling with two fingers or **Shift+wheel**. Gallery has a resizable preview area and prioritizes a quick first preview of large images.
+
+| Action | Behavior |
+| --- | --- |
+| Enter or keypad Enter | Opens the selected file or folder. Confirms a name while editing. |
+| F2 | Renames the selection. |
+| Ctrl+Shift+N | Creates a folder, clears the old selection and starts editing the new folder's name. |
+| Space | Previews the selected item. |
+| Alt+Enter | Opens properties. |
+| Type a name | Matches a prefix across consecutive keystrokes. Pause for a second to start over, or repeat a letter to cycle through matches. |
+| Ctrl+X | Dims cut items even after the selection changes. Esc cancels the cut. Copying another item or completing the move also clears the dimming. |
+
+### Settings and hardware information
+
+The Displays diagram lets you select the monitor to configure. About Computer summarizes the device and shows the GPU model. **More Info** opens the detailed About page, which lists the graphics device and kernel driver separately.
+
+The source changes are grouped under [compositor](patches/cutefish-compositor/), [Files and desktop widgets](patches/filemanager/) and [Settings and Weather](patches/settings/).
+
 ## Build profiles
 
 Both profiles target 64-bit x86 processors.
@@ -30,6 +76,19 @@ Legacy hardware compatibility still needs verification on physical devices.
 3. [GitHub Actions](https://github.com/raka-inverse/cutefish-desktop-ubuntu/actions) builds and validates the packages. The resulting ZIP includes the DEBs, build information, package list, source lockfile, and checksums.
 
 Upstream updates are adopted by changing the pinned revisions and reviewing the affected patches. Rebuilding an existing revision keeps the same upstream source selection.
+
+## R3 testing
+
+The maintainer reported working suspend and resume, lid handling, graphics after wake, Wi-Fi, Bluetooth, audio, external displays and power management on a Dell Latitude 5300 with an Intel Core i5-8365U and UHD Graphics 620. These observations cover the Modern build on that laptop.
+
+Run the guided checks from the repository root as the logged-in Cutefish user. Save your work before testing and skip any disruptive check that is unsuitable for your session.
+
+```bash
+bash tests/cutefish-r3-rc3-test.sh --guided
+bash tests/files-rc32.sh
+```
+
+The Files test creates a temporary folder under `~/Documents` that you can remove after testing. Review the text reports in `logs/desktop-tests/RC3/` and `logs/desktop-tests/RC3.2/` before sharing them.
 
 ## R2 testing snapshot
 
@@ -76,7 +135,7 @@ They are standalone utilities and do not require rebuilding Cutefish Desktop.
 ### Download
 
 ```bash
-git clone --branch dev/ubuntu-26.04-r3 \
+git clone --branch main \
     https://github.com/raka-inverse/cutefish-desktop-ubuntu.git
 
 cd cutefish-desktop-ubuntu
