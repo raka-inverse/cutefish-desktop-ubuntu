@@ -76,8 +76,8 @@ void DockTooltip::place(const std::string &text, const base::PointF &target, dou
     }
     m_measure->setText(text);
     const ui::SizeF textSize = m_measure->sizeHint();
-    const double width = std::ceil(std::max(textSize.width + theme.largeSpacing * 1.5,
-                                            across ? 0 : bubble.minimumEdgeLength()));
+    const double naturalWidth = std::ceil(std::max(textSize.width + theme.largeSpacing * 1.5,
+                                                   across ? 0 : bubble.minimumEdgeLength()));
     const double height = std::ceil(textSize.height + theme.largeSpacing + (across ? 0 : bubble.arrowLength));
 
     const base::Rect window = m_dock->window()->geometry();
@@ -85,6 +85,22 @@ void DockTooltip::place(const std::string &text, const base::PointF &target, dou
     base::Rect available = output ? m_shell->workArea(*output) : base::Rect();
     available.translate(-window.x(), -window.y());
     const double gap = theme.smallSpacing + (across ? bubble.arrowLength : 0);
+    // Window titles (especially browser tabs) may be arbitrarily long.
+    // Keep the popup inside the work area when attached to an icon.
+    double maxWidth = 360;
+    if (contained && output) {
+        const double room = across
+                ? (direction == DockSettings::Left ? available.right() - farSide - gap
+                                                   : farSide - gap - available.left())
+                : available.width();
+        maxWidth = std::min(maxWidth, room);
+    }
+    const double minWidth = std::max(1.0, across ? 0.0 : bubble.minimumEdgeLength());
+    if (maxWidth < minWidth) {
+        hide();
+        return;
+    }
+    const double width = std::min(naturalWidth, std::floor(maxWidth));
     const auto within = [contained](double position, double size, double start, double length) {
         if (!contained)
             return std::round(position - size / 2);
@@ -115,7 +131,8 @@ void DockTooltip::place(const std::string &text, const base::PointF &target, dou
         m_window = ui::Window::createPopup(m_dock->window()->window(), placement, false);
         auto content = std::make_unique<ui::View>();
         m_label = content->addChild<ui::Label>();
-        m_label->setElide(ui::Label::Elide::None);
+        m_label->setElide(ui::Label::Elide::Right);
+        m_label->setTextAlignment(ui::Label::TextAlignment::Center);
         m_window->setContentView(std::move(content));
         m_window->resize({width, height});
     } else {
@@ -123,8 +140,9 @@ void DockTooltip::place(const std::string &text, const base::PointF &target, dou
         m_window->setPopupPlacement(placement);
     }
     m_label->setText(text);
-    m_label->setGeometry({body.x + (body.width - textSize.width) / 2,
-                          body.y + (body.height - textSize.height) / 2, textSize.width,
+    const double labelWidth = std::max(1.0, std::min(textSize.width, body.width - theme.largeSpacing * 1.5));
+    m_label->setGeometry({body.x + (body.width - labelWidth) / 2,
+                          body.y + (body.height - textSize.height) / 2, labelWidth,
                           textSize.height});
     m_window->show();
 
@@ -134,7 +152,7 @@ void DockTooltip::place(const std::string &text, const base::PointF &target, dou
         return;
     const render::GlassParams glass =
             componentGlass(ShellComponent::DockTooltip,
-                           theme.darkMode ? popupGlass(0.17, 0.17, 0.19, 0.6) : popupGlass(1, 1, 1, 0.6),
+                           theme.darkMode ? popupGlass(0.17, 0.17, 0.19, 0.72) : popupGlass(1, 1, 1, 0.72),
                            theme.darkMode);
     const base::Rect region(int(std::floor(body.x)), int(std::floor(body.y)), int(std::ceil(body.width)),
                             int(std::ceil(body.height)));

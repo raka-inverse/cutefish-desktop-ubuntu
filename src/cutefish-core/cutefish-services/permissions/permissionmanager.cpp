@@ -1,4 +1,5 @@
 #include "permissionmanager.h"
+#include "portal_authorization.h"
 #include "permissionprompt.h"
 
 #include "base/event_loop.h"
@@ -21,6 +22,12 @@ bool PermissionManager::publish()
 {
     if (!m_session)
         return false;
+
+    m_shortcutsPortalWatch = m_session->watchName(
+            "org.freedesktop.impl.portal.desktop.cutefish",
+            [this](const std::string &owner) {
+                m_shortcutsPortalOwner = owner;
+            });
     m_object = std::make_unique<dbus::Object>(m_session, "/org/cutefish/Services/Permissions",
                                               "org.cutefish.Services.Permissions");
     m_object->addMethod("Prompt", "ssssa{sv}", "ua{sv}",
@@ -53,6 +60,26 @@ void PermissionManager::prompt(dbus::MethodCall &call)
         call.replyError("org.freedesktop.DBus.Error.InvalidArgs", "Unexpected arguments");
         return;
     }
+    if (kind == "global-shortcuts") {
+        const std::string sender = call.message().sender();
+
+        if (sender.empty() ||
+            sender != m_shortcutsPortalOwner ||
+            !cutefish::accelerators::PortalAuthorization::verifyIdentity(
+                    m_session->bus(), sender) ||
+            sender != m_shortcutsPortalOwner) {
+            call.replyError("org.freedesktop.DBus.Error.AccessDenied",
+                            "Unauthorized global shortcuts portal");
+            return;
+        }
+
+        if (appId.empty() || appId.size() > 255) {
+            call.replyError("org.freedesktop.DBus.Error.InvalidArgs",
+                            "Invalid application identity");
+            return;
+        }
+    }
+
     if (token.empty() || m_prompts.contains(token)) {
         call.replyError("org.freedesktop.DBus.Error.InvalidArgs", "Prompt token is empty or in use");
         return;

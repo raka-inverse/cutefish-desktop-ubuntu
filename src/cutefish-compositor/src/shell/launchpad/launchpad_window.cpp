@@ -8,6 +8,8 @@
 #include <cmath>
 
 #include "core/main_loop.h"
+#include "input/seat.h"
+#include <chrono>
 #include "shell/dock/dock.h"
 #include "shell/launchpad/launchpad.h"
 #include "shell/launchpad/launchpad_view.h"
@@ -17,6 +19,7 @@
 #include "wm/window.h"
 #include "wm/window_manager.h"
 
+#include "shell/launchpad/native_search.h"
 namespace cutefish::shell {
 
 LaunchpadWindow::LaunchpadWindow(Shell *shell, std::unique_ptr<Launchpad> launchpad, Dock *dock,
@@ -37,6 +40,50 @@ LaunchpadWindow::LaunchpadWindow(Shell *shell, std::unique_ptr<Launchpad> launch
     m_launchpad->showWindow = [this] { showWindow(); };
     m_launchpad->hideWindow = [this] { hideWindow(); };
     LaunchpadModel &model = m_launchpad->applications();
+    m_searchPanel=std::make_unique<ShellWindow>(shell,wm::WindowRole::Picker);
+    auto panel=std::make_unique<NativeSearch>(model);
+    auto *search=panel.get();
+    m_searchPanel->setContentView(std::move(panel));
+    m_searchPanel->window()->setBackgroundColor(ui::Color{0,0,0,0});
+    auto screen=std::make_shared<std::string>();
+    search->fit=[this,screen](int rows){
+        auto *output=m_shell->output(*screen);
+        if(!output)return;
+        auto area=m_shell->workArea(*output);
+        int w=std::min(636,std::max(220,area.width()-30));
+        int h=rows?76+rows*46:65;
+        m_searchPanel->setGeometry(base::Rect(area.x()+(area.width()-w)/2,
+              area.y()+std::max(0,std::min(area.height()/5,area.height()-h)),w,h));
+        auto glass=ui::Theme::current().darkMode?popupGlass(.10,.11,.14,.42):popupGlass(.96,.97,1,.50);
+        glass.blurSigma=12;
+        m_searchPanel->setBackgroundBlur(base::Rect(0,0,w,h),23,glass);
+    };
+    search->dismiss=[this,search]{
+        if(!m_searchPanel->isShown())return;
+        search->stop();
+        m_searchPanel->hide();
+    };
+    m_searchPanel->onCloseRequested=search->dismiss;
+    auto lost=std::make_shared<std::chrono::steady_clock::time_point>();
+    m_searchPanel->onKeyboardFocusChanged=[this,search,lost](bool focused){
+        if(!focused && m_searchPanel->isShown()){
+            *lost=std::chrono::steady_clock::now();
+            search->dismiss();
+        }
+    };
+    m_launchpad->toggleSearch=[this,search,screen,lost](bool fromBar){
+        if(fromBar && std::chrono::steady_clock::now() - *lost < std::chrono::milliseconds(140))return;
+        if(m_searchPanel->isShown()){search->dismiss();return;}
+        if(m_launchpad->isShown())m_launchpad->hide();
+        screen->clear();
+        if(auto* seat=m_shell->seat()){
+            const auto location=seat->pointerLocation();
+            if(auto *o=m_shell->outputAt(base::Point(int(location.x()),int(location.y()))))*screen=o->name;
+        }
+        m_searchPanel->setOutput(*screen);
+        search->reset();m_searchPanel->show();
+    };
+    m_subscriptions.push_back(m_shell->outputsChanged.connect([search]{search->dismiss();}));
     model.clearNewInstalled(m_launchpad->takeOpenedApplications());
     m_subscriptions.push_back(model.applicationLaunched.connect([this] { m_launchpad->hide(); }));
     m_subscriptions.push_back(m_view->dismissRequested.connect([this] { m_launchpad->hide(); }));
@@ -53,6 +100,9 @@ LaunchpadWindow::~LaunchpadWindow()
     m_subscriptions.clear();
     m_launchpad->showWindow = nullptr;
     m_launchpad->hideWindow = nullptr;
+    m_launchpad->toggleSearch=nullptr;
+    m_searchPanel->onKeyboardFocusChanged=nullptr;
+    m_searchPanel.reset();
     m_window.reset();
     m_wallpaper.reset();
     m_launchpad.reset();

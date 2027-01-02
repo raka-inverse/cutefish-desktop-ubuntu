@@ -281,6 +281,39 @@ TEST_F(DockTest, FollowsRunningApplications)
     EXPECT_TRUE(model().at(1).windows.empty());
 }
 
+TEST_F(DockTest, RefocusesLastWindowBeforeCyclingAndSurvivesListChanges)
+{
+    start("[Dock]\nPinned=files\n");
+    const uint64_t first = open("files", "Home");
+    const uint64_t second = open("files", "Documents");
+    const uint64_t third = open("files", "Downloads");
+    const uint64_t other = open("editor", "Notes");
+    windows.setActive(second);
+    windows.setActive(other);
+
+    windows.requests.clear();
+    model().clicked("files");
+    EXPECT_EQ(windows.requests, (std::vector<std::string>{"activate " + std::to_string(second)}));
+
+    windows.setActive(second);
+    windows.requests.clear();
+    model().clicked("files");
+    EXPECT_EQ(windows.requests, (std::vector<std::string>{"activate " + std::to_string(third)}));
+
+    windows.setActive(third);
+    windows.setActive(other);
+    windows.remove(first);
+    windows.requests.clear();
+    model().clicked("files");
+    EXPECT_EQ(windows.requests, (std::vector<std::string>{"activate " + std::to_string(third)}));
+
+    windows.change(second, [](shell::TaskWindow &w) { w.minimized = true; }, shell::kStateChange);
+    const auto entries = model().windows("files");
+    ASSERT_EQ(entries.size(), 2u);
+    EXPECT_TRUE(entries[0].minimized);
+    EXPECT_FALSE(entries[1].minimized);
+}
+
 TEST_F(DockTest, KeepsApplicationsThatRunWithoutWindows)
 {
     start("[Dock]\nPinned=files\n");

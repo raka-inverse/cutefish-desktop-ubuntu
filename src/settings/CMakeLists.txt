@@ -36,6 +36,7 @@ endforeach()
 # tests build on them without a window.
 set(SETTINGS_CORE_PAGE_SOURCES
     about/aboutinfo.cpp
+    about/aboutgpu.cpp
     about/devicename.cpp
     accounts/accountorder.cpp
     accounts/password.cpp
@@ -108,6 +109,9 @@ endforeach()
 
 add_executable(${PROJECT_NAME} src/main.cpp)
 target_link_libraries(${PROJECT_NAME} PRIVATE settings-ui)
+if("about" IN_LIST SETTINGS_BUILT_PAGES)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE CUTEFISH_SETTINGS_HAS_ABOUT=1)
+endif()
 
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY src/images/ DESTINATION ${SETTINGS_DATA_DIR}/images)
@@ -127,3 +131,5 @@ install(FILES
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
+
+add_subdirectory(rc2)

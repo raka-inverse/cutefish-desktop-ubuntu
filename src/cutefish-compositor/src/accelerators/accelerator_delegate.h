@@ -17,6 +17,7 @@ public:
     virtual ~AcceleratorDelegate() = default;
 
     // org.cutefish.Launchpad.toggle.
+    virtual void toggleSearch() {}
     virtual void toggleAppList() = 0;
 
     // org.cutefish.Screenshot.
@@ -58,6 +59,7 @@ public:
     // shortcuts run nothing.
     std::function<void(const std::vector<std::string> &command)> launchCommand;
 
+    void toggleSearch() override;
     void toggleAppList() override;
     void takeScreenshot(bool toClipboard) override;
     void takePartialScreenshot(bool toClipboard) override;

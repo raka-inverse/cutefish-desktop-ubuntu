@@ -56,7 +56,7 @@ StatusIcon::StatusIcon(BarContext *bar)
 {
     setInsets(BarContext::kHighlightGap / 2, BarContext::kHighlightGap / 2);
     m_content = addChild<ui::RowLayout>();
-    m_content->setSpacing(BarContext::kSmallSpacing);
+    m_content->setSpacing(BarContext::kStatusPadding);
     m_icon = m_content->addChild<BarIcon>();
     m_indicator = m_content->addChild<Indicator>();
     m_indicator->setVisible(false);
@@ -77,8 +77,9 @@ void StatusIcon::setIconName(std::string name)
 
 void StatusIcon::setGlyph(std::string name)
 {
-    if (name == m_glyph)
+    if (name == m_glyph && m_iconName.empty())
         return;
+    m_iconName.clear();
     m_glyph = std::move(name);
     updateIcon();
 }
@@ -129,7 +130,7 @@ void StatusIcon::showNetwork(const MenuBarIndicators::Network &network)
     }
     setGlyph(!network.wirelessEnabled ? "network-wireless-disabled"
              : network.hotspotActive  ? "network-wireless-hotspot"
-             : !network.wirelessName.empty() ? network.wirelessIcon
+             : !network.wirelessName.empty() && !network.wirelessIcon.empty() ? network.wirelessIcon
                                              : "network-wireless-connected-00");
 }
 
@@ -180,7 +181,7 @@ void StatusIcon::updateLook()
 
 double StatusIcon::preferredWidth() const
 {
-    return BarContext::kItemGap + m_content->horizontalExtent().preferred + BarContext::kSmallSpacing * 2;
+    return BarContext::kStatusGap + m_content->horizontalExtent().preferred + BarContext::kStatusPadding * 2;
 }
 
 void StatusIcon::layout()

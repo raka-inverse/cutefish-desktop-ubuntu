@@ -56,6 +56,31 @@ bool WindowCycleController::canCycle() const
     return true;
 }
 
+void WindowCycleController::cycleSameApp(bool reverse)
+{
+    if (isCycling() || !canCycle())
+        return;
+    Window *active = m_manager->activation()->activeWindow();
+    if (!active)
+        return;
+    auto list = m_mruTracker->buildWindowListForCycling();
+    std::erase_if(list, [&](Window *w) {
+        return w->isHidden() || w->state()->isMinimized()
+                || (w != active && !m_manager->belongsToApplication(w, active));
+    });
+    // MRU changes on each activation. Use a stable ring instead.
+    std::sort(list.begin(), list.end(), [](Window *a, Window *b) {
+        return a->id() < b->id();
+    });
+    auto current = std::find(list.begin(), list.end(), active);
+    if (list.size() < 2 || current == list.end())
+        return;
+    const auto index = static_cast<std::size_t>(current - list.begin());
+    Window *target = list[(index + (reverse ? list.size() - 1 : 1)) % list.size()];
+    m_manager->raise(target);
+    m_manager->activation()->activate(target);
+}
+
 void WindowCycleController::handleCycleWindow(Direction direction)
 {
     if (!canCycle())

@@ -105,6 +105,7 @@ protected:
     int m_index = -1;
     bool m_selected = false;
     bool m_hidden = false;
+    bool m_cut = false;
     ui::RectF m_iconItem;
     ui::ThemeIcon* m_icon = nullptr;
     ui::ImageView* m_thumbnail = nullptr;

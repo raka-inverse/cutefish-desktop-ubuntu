@@ -398,6 +398,78 @@ public:
 // name for itself; the compositor asks, so there is no app id to show. With
 // `rememberable` the user may allow the agent's application from now on, and
 // the answer says so in `remember`.
+class GlobalShortcutsContent final : public PermissionPrompt::Content
+{
+public:
+    GlobalShortcutsContent(
+            const PermissionPrompt::Application &application,
+            const dbus::VariantMap &request)
+        : m_application(application)
+        , m_shortcuts(stringOf(request, "shortcut_summary"))
+    {
+        setVisible(false);
+    }
+
+    std::string title() const override
+    {
+        if (m_application.name.empty())
+            return tr("Allow global keyboard shortcuts?");
+
+        return format(
+                tr("Allow “{name}” to use global shortcuts?"),
+                {{"name", m_application.name}});
+    }
+
+    std::string description() const override
+    {
+        const auto message = tr(
+                "This app wants to use the following keyboard shortcuts "
+                "even when you are using other applications.");
+
+        if (!ready())
+            return tr("No valid keyboard shortcuts were requested.");
+
+        return std::string(message) + "\n\n" + m_shortcuts +
+                "\n\n" + tr("Permission lasts for this session.");
+    }
+
+    std::string accept() const override
+    {
+        return tr("Allow");
+    }
+
+    bool ready() const override
+    {
+        return !m_application.id.empty() &&
+               !m_shortcuts.empty() &&
+               m_shortcuts.size() <= 1024 &&
+               m_shortcuts.find_first_not_of(" \t\r\n") != std::string::npos;
+    }
+
+    dbus::VariantMap details() const override
+    {
+        return {};
+    }
+
+    void retranslate() override
+    {
+    }
+
+    SizeF sizeHint() const override
+    {
+        return SizeF();
+    }
+
+    double heightForWidth(double) const override
+    {
+        return 0;
+    }
+
+private:
+    PermissionPrompt::Application m_application;
+    std::string m_shortcuts;
+};
+
 class ComputerControlContent final : public PermissionPrompt::Content
 {
 public:
@@ -501,6 +573,7 @@ struct Kind {
 const Kind kinds[] = {
         {"screen-recording", "video-display"},
         {"computer-control", "computer"},
+        {"global-shortcuts", "input-keyboard"},
 };
 
 const Kind *findKind(const std::string &name)
@@ -561,6 +634,10 @@ PermissionPrompt::PermissionPrompt(const std::string &kind, const std::string &a
         m_kindIcon = entry->icon;
     if (kind == "screen-recording")
         m_ownedContent = std::make_unique<ScreenRecordingContent>(m_application, options);
+    else if (kind == "global-shortcuts") {
+        m_allowReturn = false;
+        m_ownedContent = std::make_unique<GlobalShortcutsContent>(m_application, options);
+    }
     else
         m_ownedContent = std::make_unique<ComputerControlContent>(options);
     m_content = m_ownedContent.get();
@@ -642,9 +719,11 @@ void PermissionPrompt::show()
     m_window->addShortcut(NoModifier, key::Escape, [this] {
         deny();
     });
-    m_window->addShortcut(NoModifier, key::Return, [this] {
-        allow();
-    });
+    if (m_allowReturn) {
+        m_window->addShortcut(NoModifier, key::Return, [this] {
+            allow();
+        });
+    }
 
     m_window->setContentView(std::move(layout));
     m_window->resize({kWidth, 0});

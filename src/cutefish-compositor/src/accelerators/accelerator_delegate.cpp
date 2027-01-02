@@ -30,6 +30,11 @@ void callOsd(const char *method)
 
 } // namespace
 
+void DBusAcceleratorDelegate::toggleSearch()
+{
+    call("org.cutefish.Launchpad","/Launchpad","toggleSearch");
+}
+
 void DBusAcceleratorDelegate::toggleAppList()
 {
     if (launchpadToggle) {

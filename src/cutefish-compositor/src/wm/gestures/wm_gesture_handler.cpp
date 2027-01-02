@@ -77,6 +77,9 @@ void WmGestureHandler::onGestureUpdate(input::Timestamp timestamp,
         m_scroll.ignored = true;
         return;
     }
+    // Delay axis locking for a short, ambiguous diagonal start.
+    if (std::max(x,y) < 2*kContinuousGestureMoveThresholdMm &&
+        std::abs(x-y) < .24*std::max(x,y)) return;
     if (y > x) {
         if (!m_overview || !m_overview->startSwipe(/*upward=*/m_scroll.scrollY < 0)) {
             m_scroll.ignored = true;

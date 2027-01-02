@@ -100,6 +100,7 @@ void DockWindow::hideTooltip()
 
 void DockWindow::iconClicked(DockIcon *icon, int button)
 {
+    cancelDockMenuRequest();
     switch (icon->kind()) {
     case DockIcon::Kind::Application:
         if (button == int(ui::MouseButton::Left))
@@ -120,7 +121,19 @@ void DockWindow::iconClicked(DockIcon *icon, int button)
     }
 }
 
+void DockWindow::cancelDockMenuRequest()
+{
+    m_dockMenuWait.stop();
+    m_dockMenuUpdate = {};
+}
+
 void DockWindow::iconMenuRequested(DockIcon *icon)
+{
+    cancelDockMenuRequest();
+    showIconMenu(icon, false);
+}
+
+void DockWindow::showIconMenu(DockIcon *icon, bool prepared)
 {
     auto menu = std::make_unique<ui::Menu>();
     base::dbus::Connection *bus = m_shell->bus();
@@ -135,13 +148,18 @@ void DockWindow::iconMenuRequested(DockIcon *icon)
             return;
         const DockItem &item = model.at(row);
         const std::shared_ptr<compositor::MenuModel> dockMenu = item.running ? model.dockMenu(id) : nullptr;
-        if (dockMenu && !std::exchange(m_dockMenuPrepared, false)) {
+        if (dockMenu && !prepared) {
             prepareDockMenu(id, dockMenu);
             return;
         }
         const auto windows = model.windows(id);
         for (const DockModel::WindowInfo &window : windows) {
-            const size_t index = menu->addItem(window.title.empty() ? item.visibleName : window.title,
+            std::string label = window.title.empty() ? item.visibleName : window.title;
+            if (window.hidden)
+                label += std::string(" (") + tr("Hidden") + ")";
+            else if (window.minimized)
+                label += std::string(" (") + tr("Minimized") + ")";
+            const size_t index = menu->addItem(label,
                                                [&model, id = window.id] { model.activateWindow(id); });
             menu->setItemChecked(index, window.active);
             menu->setItemMaximumWidth(index, 320);
@@ -158,8 +176,13 @@ void DockWindow::iconMenuRequested(DockIcon *icon)
         }
         if (!item.running)
             menu->addItem(tr("Open"), [&model, id] { model.openNewInstance(id); });
-        if (item.running)
+        if (item.running) {
+            // The desktop entry may activate the existing instance, so do not
+            // promise a new window (single-instance applications are common).
+            if (item.pinnable())
+                menu->addItem(tr("Launch Again"), [&model, id] { model.openNewInstance(id); });
             menu->addItem(tr("Quit"), [&model, id] { model.quit(id); });
+        }
         break;
     }
     case DockIcon::Kind::Minimized: {
@@ -185,12 +208,9 @@ void DockWindow::iconMenuRequested(DockIcon *icon)
 void DockWindow::prepareDockMenu(const std::string &id, const std::shared_ptr<compositor::MenuModel> &dockMenu)
 {
     auto show = [this, id] {
-        m_dockMenuWait.stop();
-        m_dockMenuUpdate = {};
-        if (DockIcon *icon = applicationIcon(id)) {
-            m_dockMenuPrepared = true;
-            iconMenuRequested(icon);
-        }
+        cancelDockMenuRequest();
+        if (DockIcon *icon = applicationIcon(id))
+            showIconMenu(icon, true);
     };
     m_dockMenuUpdate = dockMenu->menuUpdated.connect([show](int32_t menuId) {
         if (menuId == 0)
@@ -306,6 +326,7 @@ void DockWindow::iconDragRequested(DockIcon *icon)
 {
     if (m_drag || icon->kind() == DockIcon::Kind::Trash)
         return;
+    cancelDockMenuRequest();
     hideTooltip();
     icon->releasePress();
     double scale = 1;

@@ -8,6 +8,9 @@
 #include "base/i18n.h"
 #include "ui/application.h"
 #include "window/options.h"
+#ifdef CUTEFISH_SETTINGS_HAS_ABOUT
+#include "pages/about/aboutcomputer.h"
+#endif
 #include "window/settingswindow.h"
 
 using namespace cutefish;
@@ -22,6 +25,9 @@ static void printHelp(const char* program)
            "\n"
            "Options:\n"
            "  -h, --help                     Displays help on commandline options.\n"
+#ifdef CUTEFISH_SETTINGS_HAS_ABOUT
+           "  --about-computer               Show a compact computer summary\n"
+#endif
            "  -m <module>                    Switch to module\n"
            "  --join-wifi <access point>     Join the Wi-Fi network of an access point\n"
            "  --mock-network                 Show sample network data\n"
@@ -33,6 +39,9 @@ static void printHelp(const char* program)
 int main(int argc, char** argv)
 {
     std::string module;
+#ifdef CUTEFISH_SETTINGS_HAS_ABOUT
+    bool aboutComputer = false;
+#endif
     // The menu bar's way to an enterprise network: the user name is asked for here.
     std::string accessPoint;
     settings::Options options;
@@ -56,6 +65,10 @@ int main(int argc, char** argv)
         if (argument == "-h" || argument == "--help") {
             printHelp(argv[0]);
             return 0;
+#ifdef CUTEFISH_SETTINGS_HAS_ABOUT
+        } else if (argument == "--about-computer") {
+            aboutComputer = true;
+#endif
         } else if (value("-m", module) || value("--join-wifi", accessPoint)) {
         } else if (argument == "--mock-network") {
             options.mockNetwork = true;
@@ -74,6 +87,11 @@ int main(int argc, char** argv)
     ui::Application application(argc, argv);
     application.setApplicationId("cutefish-settings");
     i18n::setDomain("cutefish-settings");
+
+#ifdef CUTEFISH_SETTINGS_HAS_ABOUT
+    if (aboutComputer)
+        return settings::runAboutComputer(application);
+#endif
 
     // A running instance takes the request, and this process ends.
     base::dbus::Connection* bus = application.sessionBus();

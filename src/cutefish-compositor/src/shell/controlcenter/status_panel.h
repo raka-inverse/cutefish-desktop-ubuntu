@@ -125,6 +125,7 @@ public:
     ui::View *settingsLink() const;
     const std::string &settingsText() const;
     ui::Label *titleLabel() const { return m_title; }
+    ui::Label *titleDetailLabel() const { return m_detail; }
     // In the panel's coordinates.
     double footerLineY() const;
 

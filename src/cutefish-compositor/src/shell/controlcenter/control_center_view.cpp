@@ -12,6 +12,7 @@
 #include "base/i18n.h"
 #include "shell/controlcenter/control_center_services.h"
 #include "shell/controlcenter/level_slider.h"
+#include "shell/controlcenter/level_reading.h"
 #include "shell/controlcenter/panel_style.h"
 #include "shell/controlcenter/status_panel.h"
 #include "shell/controlcenter/tiles.h"
@@ -96,9 +97,16 @@ ControlCenterView::ControlCenterView(ControlCenterServices &services)
     // TRANSLATORS: the title of the screen brightness slider.
     m_brightness = addChild<TileSlider>(tr("Display"));
     m_brightness->slider()->setRange(1, 100, 1);
+    m_brightness->setHasDetail(true);
+    m_brightness->onDetail = [this] {
+        // Closing the panel may clear this callback during dispatch.
+        if (auto openSettings = onDisplaySettings)
+            openSettings();
+    };
     m_brightness->slider()->setIcon(panel::artwork("brightness", false));
     m_brightness->setIcons(panel::artwork("brightness", true), panel::artwork("brightness", true));
     m_brightness->slider()->onMoved = [this](double value) {
+        m_brightness->setValueText(std::to_string(int(std::lround(value))) + "%");
         m_services.setBrightness(int(std::lround(value)));
     };
 
@@ -115,12 +123,13 @@ ControlCenterView::ControlCenterView(ControlCenterServices &services)
     m_sound->slider()->onMoved = [this](double value) {
         if (!m_services.hasSink())
             return;
+        m_sound->setValueText(value == 0 ? tr("Muted") : std::to_string(int(std::lround(value * 100))) + "%");
         m_services.setVolume(value);
         m_services.setMuted(value == 0);
     };
 
     if (m_separate) {
-        for (CardItem *pill : {m_wireless, m_bluetooth})
+        for (CardItem *pill : {m_wireless, m_bluetooth, m_ethernet})
             pill->setShape(CardItem::Shape::Pill);
         for (CardItem *circle : circles())
             circle->setShape(CardItem::Shape::Circle);
@@ -161,7 +170,8 @@ void ControlCenterView::refresh()
     updateConnections();
     m_wireless->setChecked(m_services.wirelessHardwareEnabled() && m_services.wirelessEnabled());
     const std::string network = m_services.wirelessName();
-    m_wireless->setStatus(!m_wireless->isChecked() ? tr("Off") : !network.empty() ? network : tr("On"));
+    m_wireless->setStatus(!m_wireless->isChecked() ? tr("Off") :
+        m_services.hotspotActive() ? tr("Hotspot") : !network.empty() ? network : tr("Not connected"));
 
     m_bluetooth->setChecked(m_services.bluetoothEnabled());
     m_bluetooth->setStatus(m_bluetooth->isChecked() ? tr("On") : tr("Off"));
@@ -178,12 +188,19 @@ void ControlCenterView::refresh()
     m_media->setState(m_services.media());
 
     m_brightness->setVisible(m_services.brightnessEnabled());
-    m_brightness->slider()->setValue(m_services.brightness());
+    const int brightness = brightnessPercent(m_services.brightness());
+    m_brightness->slider()->setValue(std::max(1, brightness));
+    if (!m_brightness->slider()->isPressed())
+        m_brightness->setValueText(std::to_string(brightness) + "%");
 
     const bool sink = m_services.hasSink();
     m_sound->setVisible(sink);
-    m_sound->slider()->setValue(sink ? m_services.volume() : 0);
-    m_sound->slider()->setIcon(panel::artwork(volumeIconName(sink, m_services.volume()), false));
+    const bool muted = sink && m_services.muted();
+    const auto reading = audioLevelReading(sink, muted, m_services.volume());
+    m_sound->slider()->setValue(reading.slider);
+    m_sound->slider()->setIcon(panel::artwork(volumeIconName(sink, reading.audible), false));
+    if (!m_sound->slider()->isPressed())
+        m_sound->setValueText(muted ? tr("Muted") : std::to_string(reading.percent) + "%");
 
     requestLayout();
     if (layoutHeight() != before && onHeightChanged)
@@ -194,34 +211,38 @@ void ControlCenterView::updateConnections()
 {
     const bool bluetooth = m_services.bluetoothAvailable();
     m_bluetooth->setVisible(bluetooth);
-    if (m_separate) {
-        m_wireless->setVisible(m_services.wirelessHardwareEnabled());
-        m_ethernet->setVisible(false);
-        return;
-    }
-
     const NetworkDevices devices = m_services.networkDevices();
     const bool ethernet = devices.ethernet != NetworkDevices::Ethernet::NoCarrier;
-    m_wireless->setVisible(devices.wifi);
-    m_ethernet->setVisible(ethernet && !(devices.wifi && bluetooth));
+    m_wireless->setVisible(m_separate ? m_services.wirelessHardwareEnabled() : devices.wifi);
+    m_ethernet->setVisible(ethernet);
     m_ethernet->setChecked(devices.ethernet == NetworkDevices::Ethernet::Connected);
     m_ethernet->setStatus(ethernetStatus(devices.ethernet));
 
-    const bool hadConnections = !m_connections.empty();
+    if (m_separate)
+        return;
+
     m_connections.clear();
-    for (CardItem *card : {m_wireless, m_ethernet, m_bluetooth}) {
+    // Keep the two radio controls next to the media tile when all three
+    // are present. Ethernet gets its own full-width row below them.
+    for (CardItem *card : {m_wireless, m_bluetooth, m_ethernet}) {
         if (card->isVisible())
             m_connections.push_back(card);
     }
 
-    const bool hasConnections = !m_connections.empty();
-    if (hasConnections == hadConnections)
+    if (!m_wireless->isVisible() && m_connections.size() == 2)
+        std::swap(m_connections[0], m_connections[1]);
+
+    const double target = m_connections.empty() ? 0 : kRowStep;
+    const double extraTarget = m_connections.size() > 2 ? kRowStep : 0;
+    if (target == m_connectionTarget && extraTarget == m_extraConnectionTarget)
         return;
-    const double target = hasConnections ? kRowStep : 0;
+    m_connectionTarget = target;
+    m_extraConnectionTarget = extraTarget;
     if (!window() || !isVisible()) {
         if (m_resize)
             m_resize->stop();
         m_connectionExtent = target;
+        m_extraConnectionExtent = extraTarget;
         return;
     }
 
@@ -231,8 +252,11 @@ void ControlCenterView::updateConnections()
         m_resize->setEasing(ui::Animation::Easing::Linear);
     }
     m_resize->stop();
-    m_resize->onUpdate = [this, from = m_connectionExtent, target](double t) {
-        m_connectionExtent = from + (target - from) * panel::glide(t);
+    m_resize->onUpdate = [this, from = m_connectionExtent, extraFrom = m_extraConnectionExtent,
+                          target, extraTarget](double t) {
+        const double progress = panel::glide(t);
+        m_connectionExtent = from + (target - from) * progress;
+        m_extraConnectionExtent = extraFrom + (extraTarget - extraFrom) * progress;
         requestLayout();
         if (onHeightChanged)
             onHeightChanged();
@@ -243,7 +267,7 @@ void ControlCenterView::updateConnections()
 std::vector<CardItem *> ControlCenterView::pills() const
 {
     std::vector<CardItem *> result;
-    for (CardItem *card : {m_wireless, m_bluetooth}) {
+    for (CardItem *card : {m_wireless, m_bluetooth, m_ethernet}) {
         if (card->isVisible())
             result.push_back(card);
     }
@@ -265,6 +289,8 @@ double ControlCenterView::separateHeight() const
     if (m_users->isVisible())
         heights.push_back(m_users->heightForWidth(kSeparateWidth));
     heights.push_back(2 * cell + gap);
+    if (pills().size() > 2)
+        heights.push_back(cell);
     for (const TileSlider *slider : {m_brightness, m_sound}) {
         if (slider->isVisible())
             heights.push_back(slider->heightForWidth(kSeparateWidth));
@@ -290,13 +316,20 @@ void ControlCenterView::layoutSeparate()
     }
 
     const double half = 2 * cell + gap;
-    double pillY = y;
-    for (CardItem *pill : pills()) {
-        pill->setGeometry({0, pillY, half, cell});
+    const auto connections = pills();
+    // One or no radio tiles should not leave an awkward top-aligned blank.
+    double pillY = y + (connections.size() == 1 ? (half - cell) / 2 : 0);
+    for (size_t i = 0; i < std::min<size_t>(2, connections.size()); ++i) {
+        connections[i]->setGeometry({0, pillY, half, cell});
         pillY += cell + gap;
     }
-    m_media->setGeometry({half + gap, y, half, half});
+    const double mediaX = connections.empty() ? (kSeparateWidth - half) / 2 : half + gap;
+    m_media->setGeometry({mediaX, y, half, half});
     y += half + gap;
+    if (connections.size() > 2) {
+        connections[2]->setGeometry({0, y, kSeparateWidth, cell});
+        y += cell + gap;
+    }
 
     for (TileSlider *slider : {m_brightness, m_sound}) {
         if (!slider->isVisible())
@@ -374,7 +407,7 @@ double ControlCenterView::layoutHeight() const
     std::vector<double> heights;
     if (m_users->isVisible())
         heights.push_back(m_users->heightForWidth(width));
-    heights.push_back(CardItem::kHeight + m_connectionExtent);
+    heights.push_back(CardItem::kHeight + m_connectionExtent + m_extraConnectionExtent);
     heights.push_back(CardItem::kHeight + kRowStep);
     if (m_brightness->isVisible())
         heights.push_back(m_brightness->heightForWidth(width));
@@ -422,7 +455,7 @@ void ControlCenterView::layout()
     const double area = CardItem::kHeight + m_connectionExtent;
     for (CardItem *card : m_connections)
         card->setClipsChildren(m_connectionExtent < kRowStep);
-    if (m_connections.size() == 2) {
+    if (m_connections.size() >= 2) {
         const double row = (area - kGap) / 2;
         m_connections[0]->setGeometry({kGap, y, kColumn, row});
         m_connections[1]->setGeometry({kGap, y + row + kGap, kColumn, row});
@@ -434,6 +467,11 @@ void ControlCenterView::layout()
         m_media->setGeometry({kGap, y + m_connectionExtent, width, CardItem::kHeight});
     }
     y += area + kGap;
+    if (m_connections.size() > 2) {
+        m_connections[2]->setClipsChildren(m_extraConnectionExtent < kRowStep);
+        m_connections[2]->setGeometry({kGap, y, width, std::max(0.0, m_extraConnectionExtent - kGap)});
+    }
+    y += m_extraConnectionExtent;
 
     int index = 0;
     for (CardItem *card : circles()) {

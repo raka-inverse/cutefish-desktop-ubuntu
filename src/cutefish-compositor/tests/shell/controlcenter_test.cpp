@@ -387,7 +387,7 @@ TEST_F(ControlCenterTest, TheWifiBluetoothAndSoundTilesOpenTheirPanelsAsDetailPa
 
     shell::TileSlider *sound = view->soundSlider();
     EXPECT_TRUE(sound->hasDetail());
-    EXPECT_FALSE(view->brightnessSlider()->hasDetail());
+    EXPECT_TRUE(view->brightnessSlider()->hasDetail());
     const base::PointF soundCentre = centre(Panel::ControlCenter, sound);
     move(soundCentre.x(), soundCentre.y());
     frames(std::chrono::milliseconds(200));
@@ -2102,4 +2102,77 @@ TEST_F(ControlCenterTest, DefaultPanelFollowsDeviceChangesWhileOpen)
     clickView(Panel::ControlCenter, center->controlCenterPager()->detailPage()->settingsLink());
     ASSERT_FALSE(services->settings.empty());
     EXPECT_EQ((std::vector<std::string> {"-m", "ethernet"}), services->settings.back());
+}
+
+TEST_F(ControlCenterTest, ReadoutsFollowActualMuteWithoutWritingRememberedVolume)
+{
+    services->volumeValue = 0.8;
+    services->mutedValue = true;
+    center->openPanel(Panel::ControlCenter, bar.get(), item(178));
+    frame();
+    auto *view = center->controlCenterView();
+    ASSERT_NE(nullptr, view);
+    EXPECT_EQ("Muted", view->soundSlider()->valueText());
+    EXPECT_DOUBLE_EQ(0, view->soundSlider()->slider()->position());
+    EXPECT_DOUBLE_EQ(0.8, services->volumeValue);
+    EXPECT_EQ("63%", view->brightnessSlider()->valueText());
+    services->mutedValue = false;
+    services->changed();
+    frame();
+    EXPECT_EQ("80%", view->soundSlider()->valueText());
+    EXPECT_DOUBLE_EQ(0.8, view->soundSlider()->slider()->position());
+
+    services->volumeValue = 1.25;
+    services->changed();
+    frame();
+    EXPECT_EQ("125%", view->soundSlider()->valueText());
+    EXPECT_DOUBLE_EQ(1, view->soundSlider()->slider()->position());
+    center->closePanels();
+    frame();
+
+    services->mutedValue = true;
+    center->openPanel(Panel::Volume, bar.get(), item(178));
+    frame();
+    auto *detail = static_cast<shell::VolumePanel *>(center->statusPanel(Panel::Volume));
+    ASSERT_NE(nullptr, detail);
+    EXPECT_DOUBLE_EQ(0, detail->slider()->position());
+    EXPECT_EQ("Muted", detail->titleDetailLabel()->text());
+    EXPECT_DOUBLE_EQ(1.25, services->volumeValue);
+}
+
+TEST_F(ControlCenterTest, DisplaySettingsOpensFromBrightnessTitle)
+{
+    center->openPanel(Panel::ControlCenter, bar.get(), item(178));
+    frame();
+    auto *view = center->controlCenterView();
+    ASSERT_TRUE(view->brightnessSlider()->hasDetail());
+    clickView(Panel::ControlCenter, view->brightnessSlider()->titleLabel());
+    frame();
+    EXPECT_FALSE(center->isOpen(Panel::ControlCenter));
+    ASSERT_FALSE(services->settings.empty());
+    EXPECT_EQ((std::vector<std::string>{"-m", "display"}), services->settings.back());
+    EXPECT_EQ(0, services->brightnessWrites);
+}
+
+TEST_F(ControlCenterTest, EthernetGetsItsOwnRowWhileBothRadiosStayAvailable)
+{
+    using Ethernet = shell::NetworkDevices::Ethernet;
+    center->openPanel(Panel::ControlCenter, bar.get(), item(178));
+    frame();
+    auto *view = center->controlCenterView();
+    const auto height = view->windowHeight(1);
+    EXPECT_FALSE(view->ethernetCard()->isVisible());
+    services->ethernet = Ethernet::Connected;
+    services->changed();
+    frames(std::chrono::milliseconds(450));
+    EXPECT_TRUE(view->wirelessCard()->isVisible());
+    EXPECT_TRUE(view->bluetoothCard()->isVisible());
+    EXPECT_TRUE(view->ethernetCard()->isVisible());
+    EXPECT_DOUBLE_EQ(310, view->ethernetCard()->geometry().width);
+    EXPECT_DOUBLE_EQ(height + 66, view->windowHeight(1));
+    services->ethernet = Ethernet::NoCarrier;
+    services->changed();
+    frames(std::chrono::milliseconds(450));
+    EXPECT_FALSE(view->ethernetCard()->isVisible());
+    EXPECT_DOUBLE_EQ(height, view->windowHeight(1));
 }

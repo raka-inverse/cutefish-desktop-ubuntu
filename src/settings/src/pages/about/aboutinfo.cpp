@@ -106,6 +106,14 @@ std::string computerModel(const std::string& vendor, const std::string& family, 
                           const std::string& deviceTreeModel)
 {
     std::string model = !isPlaceholder(family) ? family : !isPlaceholder(product) ? product : std::string();
+    // Some DMI tables name a broad family, e.g. Latitude, and the
+    // product identifies a specific machine in that family.
+    if (!isPlaceholder(family) && !isPlaceholder(product)) {
+        const std::string lowerFamily = cutefish::base::strings::toAsciiLower(family);
+        const std::string lowerProduct = cutefish::base::strings::toAsciiLower(product);
+        if (lowerProduct.starts_with(lowerFamily + " "))
+            model = product;
+    }
     if (model.empty())
         return isPlaceholder(deviceTreeModel) ? std::string() : deviceTreeModel;
     if (isPlaceholder(vendor))

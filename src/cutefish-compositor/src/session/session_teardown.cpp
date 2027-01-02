@@ -52,6 +52,7 @@ void SessionTeardown::clearCursor()
 
 void SessionTeardown::onSessionBlocked()
 {
+    portalSessionBlocked();
     m_windowManager->dismissPopupGrabs();
     m_windowManager->cancelInteractions();
     if (m_windowCycle)

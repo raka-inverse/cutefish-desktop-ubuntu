@@ -31,6 +31,8 @@ public:
     static constexpr double kItemGap = 12;
     static constexpr double kHighlightGap = 6;
     static constexpr double kSmallSpacing = 6;
+    static constexpr double kStatusGap = 10;
+    static constexpr double kStatusPadding = 4;
 
     virtual ~BarContext() = default;
 

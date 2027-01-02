@@ -108,7 +108,7 @@ std::optional<ui::Color> ink(const ui::View *view)
 
 ui::Color tileColor(const ui::View *view)
 {
-    return dark(view) ? rgba(1, 1, 1, 0.12) : rgba(1, 1, 1, 0.55);
+    return dark(view) ? rgba(1, 1, 1, 0.15) : rgba(1, 1, 1, 0.68);
 }
 
 ui::Color tileInkColor(const ui::View *view)
@@ -118,12 +118,14 @@ ui::Color tileInkColor(const ui::View *view)
 
 ui::Color secondaryTextColor(const ui::View *view)
 {
-    return dark(view) ? rgba(1, 1, 1, 0.6) : palette(view).disabledText;
+    return dark(view) ? rgba(1, 1, 1, 0.75) : palette(view).text.withAlpha(0.72);
 }
 
 render::GlassParams panelGlass(bool dark)
 {
-    return dark ? popupGlass(0.17, 0.17, 0.19, 0.6) : popupGlass(1, 1, 1, 0.6);
+    // Status panels carry text, controls and changing readings; increase
+    // the default frost's tint without extra blur passes or heavier geometry.
+    return dark ? popupGlass(0.17, 0.17, 0.19, 0.48) : popupGlass(1, 1, 1, 0.54);
 }
 
 render::GlassParams panelGlass()

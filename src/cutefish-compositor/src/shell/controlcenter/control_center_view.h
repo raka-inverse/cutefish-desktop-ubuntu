@@ -73,6 +73,7 @@ public:
     std::function<void()> onEthernetDetail;
     std::function<void()> onBluetoothDetail;
     std::function<void()> onSoundDetail;
+    std::function<void()> onDisplaySettings;
     std::function<void()> onHeightChanged;
 
 protected:
@@ -104,6 +105,9 @@ private:
     TileSlider *m_sound;
     std::vector<CardItem *> m_connections;
     double m_connectionExtent = 0;
+    double m_extraConnectionExtent = 0;
+    double m_connectionTarget = 0;
+    double m_extraConnectionTarget = 0;
     std::unique_ptr<ui::Animation> m_resize;
     ui::View *m_detailSource = nullptr;
     bool m_darkModeShown = false;

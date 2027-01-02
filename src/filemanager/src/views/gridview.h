@@ -57,6 +57,7 @@ public:
     ~FolderGridView() override;
 
     void setIconSize(double size);
+    void applyIconSize(double size);
     // Null for the plain grid.
     void setArrangement(std::shared_ptr<const ArrangedFolder> arrangement);
     const ArrangedFolder* arrangement() const { return m_arrangement.get(); }

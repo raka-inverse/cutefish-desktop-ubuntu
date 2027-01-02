@@ -15,6 +15,7 @@
 #include "base/timer.h"
 
 #include <cmath>
+#include <chrono>
 #include <map>
 #include <memory>
 #include <optional>
@@ -116,6 +117,7 @@ public:
     void setSortDesc(bool descending);
     void setSortDirsFirst(bool first)
     {
+        if (m_sortDirsFirst == first) return;
         m_sortDirsFirst = first;
         rebuildContents();
     }
@@ -162,6 +164,10 @@ public:
     std::string selectedPath() const;
     int currentIndex() const { return m_currentIndex; }
     void selectUrlsWhenListed(const std::vector<std::string>& urls);
+    void resetPrefix() { m_prefix.clear(); }
+    bool cutMarked(const std::string& url) const { return m_cutUrls.contains(url); }
+    void cancelCut();
+    base::Signal<> cutChanged;
     void keyboardSearch(const std::string& text);
     // Where a rename's selection ends: before the extension.
     int fileExtensionBoundary(int row) const;
@@ -325,7 +331,13 @@ private:
     std::vector<std::string> m_pendingSelection;
     std::vector<std::string> m_needSelectUrls;
     base::Timer m_needSelectTimer;
+    bool m_creatingFolder = false;
     std::string m_newDocumentUrl;
+    std::string m_prefix;
+    std::chrono::steady_clock::time_point m_typed{};
+    std::set<std::string> m_cutUrls;
+    unsigned long long m_cutRevision=0;
+    void refreshCut();
     // Names asked for by renames still under way, by the file's old URL.
     std::map<std::string, std::string> m_renamingNames;
 

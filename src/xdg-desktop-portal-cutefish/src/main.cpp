@@ -1,3 +1,8 @@
+#include "nativeglobalshortcutsportal.h"
+#include "ui/application.h"
+#include <memory>
+#include <cstdlib>
+#include <wayland-client.h>
 #include "appchooserportal.h"
 #include "filechooserportal.h"
 #include "inhibitportal.h"
@@ -47,8 +52,6 @@ static void quitOnSignal(base::EventLoop &loop)
 
 int main(int argc, char *argv[])
 {
-    base::EventLoop loop;
-    quitOnSignal(loop);
 
     base::CommandLineParser parser;
     parser.setApplicationDescription("Cutefish desktop portal backend");
@@ -57,7 +60,23 @@ int main(int argc, char *argv[])
     parser.addVersionOption();
     parser.process(argc, argv);
 
-    base::dbus::Connection *bus = base::dbus::Connection::session(&loop);
+    std::unique_ptr<ui::Application> app;
+    std::unique_ptr<base::EventLoop> fallback;
+    // Preserve the existing non-GUI portals when Wayland is unavailable.
+    const char *socket = std::getenv("WAYLAND_SOCKET");
+    const bool inherited = socket && *socket;
+    auto *probe = inherited ? nullptr : wl_display_connect(nullptr);
+    if (inherited || probe) {
+        if (probe)
+            wl_display_disconnect(probe);
+        app = std::make_unique<ui::Application>(argc, argv);
+        app->setApplicationId("org.cutefish.DesktopPortal");
+    } else {
+        fallback = std::make_unique<base::EventLoop>();
+    }
+    auto &loop = app ? app->loop() : *fallback;
+    quitOnSignal(loop);
+    auto *bus = app ? app->sessionBus() : base::dbus::Connection::session(&loop);
     if (!bus) {
         CF_CRITICAL(base::LogCategory::defaultCategory()) << "Cannot connect to the session bus";
         return 1;
@@ -81,10 +100,21 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    std::unique_ptr<ShortcutRecordingRuntime> recording;
+    std::unique_ptr<NativeGlobalShortcutsPortal> shortcuts;
+    if (app) {
+        recording = std::make_unique<ShortcutRecordingRuntime>();
+        shortcuts = std::make_unique<NativeGlobalShortcutsPortal>(bus, loop, *recording);
+        if (!shortcuts->startEvents() || !shortcuts->publish()) {
+            CF_CRITICAL(base::LogCategory::defaultCategory()) << "Cannot export GlobalShortcuts";
+            return 1;
+        }
+    }
+
     if (!bus->requestName("org.freedesktop.impl.portal.desktop.cutefish")) {
         CF_CRITICAL(base::LogCategory::defaultCategory()) << "Cannot own the Cutefish portal service";
         return 1;
     }
 
-    return loop.run();
+    return app ? app->run() : loop.run();
 }

@@ -63,7 +63,9 @@ jobs:
           test -s scripts/ghost
           test -s scripts/audit.py
           test -s scripts/prepare
-          test -s patches/plymouth-theme.patch
+          test -s patches/skia-only.patch
+          test -d src/packaging/debian
+          for n in $(cat scripts/projects); do test -d "src/$n"; done
           test -s packaging/meta/DEBIAN/control
           test ! -f patches/cutefish-core.patch
           grep -q cutefish-desktop-ubuntu packaging/meta/DEBIAN/control
@@ -166,7 +168,7 @@ jobs:
 
           cp packages/*.deb dist/packages/
           cp SHA256SUMS dist/
-          cp versions.lock dist/
+          cp versions.lock SOURCE-NOTICES.tsv dist/
           cp logs/manifest dist/
           cp logs/package-list dist/
           cp LICENSE dist/

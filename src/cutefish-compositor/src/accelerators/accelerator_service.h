@@ -9,11 +9,14 @@
 #ifndef CUTEFISH_ACCELERATORS_ACCELERATOR_SERVICE_H_
 #define CUTEFISH_ACCELERATORS_ACCELERATOR_SERVICE_H_
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 
 #include "accelerators/accelerator.h"
+#include "accelerators/portal_owner.h"
+#include "accelerators/portal_shortcut_registry.h"
 #include "accelerators/accelerator_actions.h"
 #include "accelerators/accelerator_configuration.h"
 #include "base/dbus.h"
@@ -32,6 +35,10 @@ class AcceleratorController;
 class AcceleratorService
 {
 public:
+    void dispatchPortalShortcut(
+            const PortalShortcutRegistry::Binding &binding,
+            bool pressed);
+
     AcceleratorService(AcceleratorConfiguration *configuration, AcceleratorController *controller,
                        const input::XkbTracker *xkb);
     ~AcceleratorService();
@@ -104,6 +111,9 @@ private:
     std::string result(AcceleratorConfigResult result, const std::string &conflictAction = {}) const;
     void setPreventOwner(const std::string &owner);
     void releasePreventOwner(const std::string &owner);
+    bool authorizePortalCaller(const std::string &sender);
+    std::string describePortalShortcut(uint32_t keycode, uint32_t modifiers,
+                                       std::string &snapshot) const;
 
     AcceleratorConfiguration *m_configuration = nullptr;
     AcceleratorController *m_controller = nullptr;
@@ -113,6 +123,15 @@ private:
 
     std::string m_preventOwner;
     base::dbus::NameWatch m_preventOwnerWatch;
+
+    PortalOwner m_portalOwner;
+    base::dbus::NameWatch m_portalOwnerWatch;
+
+    // Enabled only after portal permission and event delivery are wired.
+    bool m_portalRegistrationEnabled = true;
+
+    std::function<void(const PortalShortcutRegistry::Binding &)>
+            m_portalDeactivated;
 
     std::optional<PendingAccelerator> m_pending;
     ConflictErrorState m_conflictState = ConflictErrorState::Standby;

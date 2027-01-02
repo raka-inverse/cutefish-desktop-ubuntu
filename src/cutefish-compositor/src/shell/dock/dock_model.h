@@ -100,6 +100,8 @@ public:
         uint64_t id;
         std::string title;
         bool active;
+        bool minimized;
+        bool hidden;
     };
     std::vector<WindowInfo> windows(const std::string &id) const;
     std::shared_ptr<compositor::MenuModel> dockMenu(const std::string &id) const;

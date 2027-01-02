@@ -18,6 +18,7 @@
 #include "shell/common/task_windows.h"
 #include "shell/common/text_match.h"
 #include "shell/dock/dock_settings.h"
+#include "shell/dock/dock_selection.h"
 #include "ui/icon.h"
 #include "ui/theme.h"
 
@@ -264,16 +265,11 @@ void DockModel::clicked(const std::string &id)
 
     if (item->windows.empty()) {
         openNewInstance(item->id);
-    } else if (unhide(item)) {
-        if (item->currentActive >= item->windows.size())
-            item->currentActive = 0;
-        m_windows.activate(item->windows[item->currentActive]);
-    } else if (item->windows.size() > 1) {
-        if (++item->currentActive == item->windows.size())
-            item->currentActive = 0;
-        m_windows.activate(item->windows[item->currentActive]);
     } else {
-        m_windows.activate(item->windows.front());
+        const bool restoredHidden = unhide(item);
+        item->currentActive = clickedDockWindow(item->windows.size(), item->currentActive,
+                                                item->isActive, restoredHidden);
+        m_windows.activate(item->windows[item->currentActive]);
     }
 }
 
@@ -300,7 +296,8 @@ std::vector<DockModel::WindowInfo> DockModel::windows(const std::string &id) con
     for (uint64_t window : item->windows) {
         const TaskWindow *client = m_windows.window(window);
         const std::string title = client ? client->title : std::string();
-        list.push_back({window, title.empty() ? item->visibleName : title, window == active});
+        list.push_back({window, title.empty() ? item->visibleName : title, window == active,
+                        client && client->minimized, client && client->hidden});
     }
     return list;
 }
@@ -764,6 +761,7 @@ void DockModel::syncApplication(const std::string &application)
         item = created.get();
     }
 
+    item->currentActive = rememberedDockWindow(item->windows, item->currentActive, windows);
     item->windows = windows;
     item->running = true;
     const uint64_t active = m_windows.activeWindow();

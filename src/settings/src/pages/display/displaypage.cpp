@@ -1,3 +1,4 @@
+#include "widgets/rcdevice.h"
 // SPDX-FileCopyrightText: 2026 Reion Wong <reionwong@gmail.com>
 // SPDX-License-Identifier: BSD-3-Clause
 
@@ -230,6 +231,11 @@ public:
         m_screens->setSpacing(metrics::sectionLabelSpacing);
         m_screens->setLayoutHints({.fillWidth = true});
         // A single screen is named; several are picked between here.
+        strip=m_screens->addChild<DeviceStrip>();
+        strip->setLayoutHints({.fillWidth=true});
+        strip->select=[this](int index){
+            if(index!=currentRow()){m_screenTabs->setCurrentIndex(index);updateScreens();}
+        };
         m_screenName = m_screens->addChild<SectionLabel>();
         m_screenName->setName("display:name");
         m_screenTabs = m_screens->addChild<SegmentedControl>();
@@ -426,6 +432,16 @@ private:
         m_screenName->setVisible(count == 1);
         m_screenTabs->setVisible(count > 1);
         const int row = currentRow();
+        strip->devices.clear();
+        strip->active=count>1?row:-1;
+        for(int i=0;i<count;++i){
+            int r=model.rotation(i);
+            bool portrait=r==OutputModel::Left || r==OutputModel::Right;
+            auto name=model.name(i);
+            bool laptop=name.find("Built-in")!=std::string::npos || name.find("eDP")!=std::string::npos;
+            strip->devices.push_back(portrait?DeviceStrip::Portrait:laptop?DeviceStrip::Laptop:DeviceStrip::Screen);
+        }
+        strip->requestPaint();
         m_screenName->setText(count > 0 && !model.name(row).empty() ? model.name(row) : tr("Screen"));
         m_screenPage->setEnabled(m_screen.available() && !m_screen.busy() && !m_screen.pendingConfirmation());
 
@@ -556,6 +572,7 @@ private:
     base::Timer m_temperatureTimer;
     double m_pendingTemperature = 0;
     std::vector<std::string> m_tabNames;
+    DeviceStrip* strip;
     ColumnLayout* m_screens;
     SectionLabel* m_screenName;
     SegmentedControl* m_screenTabs;

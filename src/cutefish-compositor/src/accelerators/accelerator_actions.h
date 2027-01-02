@@ -21,6 +21,7 @@ namespace cutefish::accelerators {
 // is free to change.
 enum class AcceleratorAction : uint32_t {
     ToggleAppList,
+    ToggleCutefishSearch,
     LockScreen,
 
     CycleForwardMru,

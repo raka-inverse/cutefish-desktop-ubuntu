@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "views/sidebar.h"
+#include "core/preferences.h"
 #include "core/drop.h"
 #include "dialogs/serverdialogs.h"
 #include "dialogs/unlockdialog.h"
@@ -55,6 +56,16 @@ static int deviceRow(const PlacesModel& places, const std::string& udi)
 
 // The places: every length on the
 // device grid, so no row lands on half a pixel at a fractional scale.
+static bool placeVisible(const PlacesModel::Place& place)
+{
+    const int mask = Preferences::instance().sidebarSections();
+    if (place.category == "Internal Drives") return mask & Preferences::Internal;
+    if (place.category == "Locations") return mask & Preferences::Locations;
+    if (place.category == "Network") return mask & Preferences::Network;
+    if (place.url.starts_with("trash:")) return mask & Preferences::Trash;
+    return true;
+}
+
 class SidebarList : public ui::View
 {
 public:
@@ -76,6 +87,7 @@ public:
         double y = snap(32);
         std::string category = "Favorites";
         for (int i = 0; i < places.count(); ++i) {
+            if (!placeVisible(places.at(i))) continue;
             if (places.at(i).category != category) {
                 category = places.at(i).category;
                 // An unnamed section takes no room.
@@ -181,6 +193,16 @@ protected:
         for (int i = 0; i < places.count() && size_t(i) < m_rows.size(); ++i) {
             const PlacesModel::Place& place = places.at(i);
             Row& row = m_rows[size_t(i)];
+            const bool visible = placeVisible(place);
+            row.icon->setVisible(visible);
+            row.label->setVisible(visible);
+            if (!visible) {
+                row.rect = {};
+                row.ejectVisible = false;
+                row.eject->setVisible(false);
+                row.section->setVisible(false);
+                continue;
+            }
             if (place.category != category && !place.category.empty()) {
                 category = place.category;
                 styleSection(row.section);
@@ -241,6 +263,7 @@ protected:
         const double inset = sideInset();
         for (int i = 0; i < places.count() && size_t(i) < m_rows.size(); ++i) {
             const Row& row = m_rows[size_t(i)];
+            if (!placeVisible(places.at(i))) continue;
             const bool checked = i == m_selected;
             const bool dropTarget = i == m_dropTargetRow;
             const bool rejected = i == m_dropRejectedRow;
@@ -555,6 +578,10 @@ SideBar::SideBar(double headerHeight)
     m_scroll = addChild<ui::ScrollView>();
     m_list = m_scroll->setContent<SidebarList>(this);
 
+    m_subscriptions.push_back(Preferences::instance().changed.connect([this] {
+        m_list->requestLayout();
+        m_scroll->requestLayout();
+    }));
     m_subscriptions.push_back(m_places->changed.connect([this] {
         m_list->rebuild();
         updateSelection(m_selectedPath);

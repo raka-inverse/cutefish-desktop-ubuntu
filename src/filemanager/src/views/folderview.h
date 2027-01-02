@@ -19,6 +19,7 @@
 namespace cutefish::ui {
 class DropOffer;
 class HeaderBackdrop;
+class ConfirmDialog;
 }
 
 namespace fm {
@@ -112,7 +113,14 @@ public:
         m_chooserMultiple = multiple;
     }
     // A double click on an item, instead of opening the selection; its model row.
+    std::function<bool(const ui::ScrollEvent&)> columnScroll;
+    bool scroll(const ui::ScrollEvent& e) override {
+        if(columnScroll && columnScroll(e)) return true;
+        return ui::ScrollView::scroll(e);
+    }
+    std::function<void(int row)> onFolderClick;
     std::function<void(int row)> onActivated;
+    std::function<bool(int row, uint32_t modifiers)> onAlternateActivation;
     // A key the view does not take.
     std::function<bool(const ui::KeyEvent&)> onKeyPressed;
     base::Signal<> currentIndexChanged;
@@ -263,6 +271,7 @@ private:
     std::shared_ptr<Drop> m_drop;
 
     RenameEditor* m_editor = nullptr;
+    std::unique_ptr<ui::ConfirmDialog> m_extensionDialog;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
     std::vector<base::Subscription> m_subscriptions;
 };

@@ -213,9 +213,9 @@ TEST_F(MenuBarViewTest, ItemsAbutTheEdgeAndEachOther)
     // 6 + text + 12 + 12.
     EXPECT_GT(clock.width, 30);
 
-    // The control centre's icon: 12 + 16 + 12, right before the clock.
+    // Compact status item: 10 + 16 + 8, right before the clock.
     const ui::RectF control = onScreen(bar->controlIcon());
-    EXPECT_DOUBLE_EQ(40, control.width);
+    EXPECT_DOUBLE_EQ(34, control.width);
     EXPECT_DOUBLE_EQ(clock.x, control.x + control.width);
     EXPECT_EQ(shell::shellDataFile("menubar/light/control.svg").empty(), false);
 
@@ -225,7 +225,7 @@ TEST_F(MenuBarViewTest, ItemsAbutTheEdgeAndEachOther)
     EXPECT_TRUE(bar->controlIcon()->isPlateShown());
     const ui::RectF plate = bar->controlIcon()->plateRect();
     EXPECT_DOUBLE_EQ(3, plate.x);
-    EXPECT_DOUBLE_EQ(34, plate.width);
+    EXPECT_DOUBLE_EQ(28, plate.width);
     EXPECT_DOUBLE_EQ(4, plate.y);
     EXPECT_DOUBLE_EQ(24, plate.height);
     EXPECT_FALSE(bar->lightContents());
@@ -297,6 +297,12 @@ TEST_F(MenuBarViewTest, IndicatorsPickTheIcons)
     indicators.changed();
     EXPECT_TRUE(bar->networkIcon()->isVisible());
     EXPECT_EQ("network-wired-symbolic", bar->networkIcon()->iconName());
+
+    // A connected network may not report its signal icon immediately.
+    indicators.m_network = {true, true, false, "Home", ""};
+    indicators.changed();
+    EXPECT_TRUE(bar->networkIcon()->iconName().empty());
+    EXPECT_EQ("network-wireless-connected-00", bar->networkIcon()->glyph());
 
     indicators.m_network = {true, true, false, "Home", "network-wireless-connected-66"};
     indicators.changed();

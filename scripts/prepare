@@ -1,72 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
-export LC_ALL=C
-shopt -s nullglob
-
 cd "$(dirname "$0")/.."
-
+export LC_ALL=C
 mkdir -p build/src
-
-apply_patch_file() {
-    local src="$1"
-    local patch_file="$2"
-
-    echo "Applying patch: $patch_file"
-
-    patch -d "$src" -p1 \
-        --batch --forward --fuzz=0 \
-        < "$patch_file"
-}
-
+(cd sources && sha256sum -c skia.sha256)
 tmp=""
 trap 'if [[ -n "$tmp" ]]; then rm -rf -- "$tmp"; fi' EXIT
-
-for i in $(cat scripts/projects); do
-
-    d="build/src/$i"
-
-    echo "========================================"
-    echo "Preparing: $i"
-    echo "========================================"
-
-    if [[ -d "$d" ]]; then
-        echo "Already prepared: $i"
-        continue
-    fi
-
-    (
-        cd sources
-        sha256sum -c "$i.sha256"
-    )
-
-    tmp=$(mktemp -d "build/src/.${i}.XXXXXX")
-
-    tar xf "sources/$i.tar.gz" \
-        --strip-components=1 -C "$tmp"
-
-    cp -a sources/packaging-*/debian/"$i"/debian "$tmp/"
-
-    if [[ "$i" == "cutefish-toolkit" ]]; then
+for n in $(cat scripts/projects); do
+    d="build/src/$n"
+    if [[ -e $d ]]; then echo "Stale build directory: $d. Use a fresh checkout." >&2; exit 1; fi
+    tmp=$(mktemp -d "build/src/.$n.XXXXXX")
+    cp -a "src/$n/." "$tmp/"
+    cp -a "src/packaging/debian/$n/debian" "$tmp/"
+    if [[ $n == cutefish-toolkit ]]; then
         mkdir -p "$tmp/third_party/skia"
-
-        tar xf sources/skia.tar.gz \
-            --strip-components=1 \
-            -C "$tmp/third_party/skia"
+        tar xf sources/skia.tar.gz --strip-components=1 -C "$tmp/third_party/skia"
+        patch -d "$tmp" -p1 --batch --forward --fuzz=0 < patches/skia-only.patch
     fi
-
-    # Existing single-file patches
-    if [[ -f "patches/$i.patch" ]]; then
-        apply_patch_file "$tmp" "patches/$i.patch"
-    fi
-
-    # Additional patches in deterministic order
-    for patch_file in "patches/$i/"*.patch; do
-        apply_patch_file "$tmp" "$patch_file"
-    done
-
     mv -T "$tmp" "$d"
     tmp=""
-
-    echo "Successfully prepared: $i"
 done

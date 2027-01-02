@@ -52,17 +52,19 @@ bool ListColumns::showOrigin() const
 
 bool ListColumns::showDate() const
 {
-    return (!trash || showOrigin()) && availableWidth >= originRequired(*this) + dateWidth;
+    return (trash || (shown & 1)) && (!trash || showOrigin()) && availableWidth >= originRequired(*this) + dateWidth;
 }
 
 bool ListColumns::showSize() const
 {
-    return showDate() && availableWidth >= originRequired(*this) + dateWidth + sizeWidth;
+    return (trash || (shown & 2)) && (!(trash || (shown & 1)) || showDate())
+        && availableWidth >= originRequired(*this) + (showDate() ? dateWidth : 0) + sizeWidth;
 }
 
 bool ListColumns::showType() const
 {
-    return !trash && showSize() && availableWidth >= minimumNameWidth + dateWidth + sizeWidth + typeWidth;
+    return !trash && (shown & 4) && (!(shown & 2) || showSize()) && (!(shown & 1) || showDate())
+        && availableWidth >= minimumNameWidth + (showDate() ? dateWidth : 0) + (showSize() ? sizeWidth : 0) + typeWidth;
 }
 
 double ListColumns::nameWidth() const
@@ -89,6 +91,7 @@ public:
     {
         setTouchBehavior(ui::TouchBehavior::HorizontalDrag);
         setName("listHeader");
+        setTracksHover(true);
         for (int i = 0; i < 5; ++i) {
             m_titles[i] = addChild<ui::Label>();
             m_titles[i]->setElide(ui::Label::Elide::Right);
@@ -99,7 +102,7 @@ public:
     bool acceptsPointer() const override { return true; }
     ui::CursorShape cursorShape() const override
     {
-        return handleAt(m_hover) >= 0 || m_dragging >= 0 ? ui::CursorShape::ResizeHorizontal
+        return handleAt(m_hover) >= 0 || m_dragging >= 0 ? ui::CursorShape::ColumnResize
                                                          : ui::CursorShape::Default;
     }
     void setBackground(std::optional<ui::Color> color) { m_background = color; }
@@ -138,7 +141,7 @@ protected:
             {c.sizeX(), c.showSize()},     {c.typeX(), c.showType()},
         };
         for (int i = 0; i < 4; ++i) {
-            if (edges[i].second && std::abs(point.x - (left + edges[i].first)) <= 4.5)
+            if (edges[i].second && std::abs(point.x - (left + edges[i].first)) <= 7.5)
                 return i;
         }
         return -1;
@@ -204,27 +207,30 @@ protected:
                 continue;
             const bool active = handleAt(m_hover) == i || m_dragging == i;
             const double x = left + edges[i].first - 4.5;
-            const double lineHeight = height * 0.5;
-            painter.drawRoundedRect({x + centeredStart(9, 1), centeredStart(height, lineHeight), 1, lineHeight}, {},
-                                    style::textAlpha(active ? 0.3 : 0.12));
+            const double lineHeight = height * (active ? 0.88 : 0.55);
+            painter.drawRoundedRect({x + centeredStart(9, active ? 3 : 1), centeredStart(height, lineHeight), active ? 3. : 1., lineHeight}, {},
+                                    style::textAlpha(active ? 0.92 : 0.29));
         }
     }
 
     void hoverMove(const ui::PointerEvent& event) override
     {
         m_hover = event.position;
+        setCursorShape(cursorShape());
         requestPaint();
     }
 
     void pointerLeave() override
     {
         m_hover = {-100, -100};
+        setCursorShape(cursorShape());
         requestPaint();
     }
 
     void pointerMove(const ui::PointerEvent& event) override
     {
         m_hover = event.position;
+        setCursorShape(cursorShape());
         if (m_dragging < 0) {
             requestPaint();
             return;
@@ -254,6 +260,7 @@ protected:
             m_dragging = handle;
             m_startWidth = widths[handle];
             m_startX = event.position.x;
+            setCursorShape(cursorShape());
             return;
         }
         m_pressed = event.position;
@@ -266,6 +273,8 @@ protected:
             const double widths[] = {c.originWidth, c.dateWidth, c.sizeWidth, c.typeWidth};
             m_list->setColumnWidth(m_dragging, widths[m_dragging], true);
             m_dragging = -1;
+            m_hover = event.position;
+            setCursorShape(cursorShape());
             requestPaint();
             return;
         }
@@ -354,7 +363,8 @@ public:
         const bool dropAllowed = dropTarget && m_list->dropAllowed();
         const bool thumbnail = model.showsThumbnail(index);
         // What the row's own layout and paint go by; its child views ask for theirs.
-        const bool changed = index != m_index || item != m_item || selected != m_selected
+        const bool cut=model.cutMarked(item->url);
+        const bool changed = cut!=m_cut || index != m_index || item != m_item || selected != m_selected
                 || previousSelected != m_previousSelected || nextSelected != m_nextSelected
                 || dropTarget != m_dropTarget || dropAllowed != m_dropAllowed || thumbnail != m_wantsThumbnail
                 || c != m_boundColumns;
@@ -371,6 +381,7 @@ public:
         m_dropTarget = dropTarget;
         m_dropAllowed = dropAllowed;
         m_wantsThumbnail = thumbnail;
+        m_cut=cut;
         m_boundColumns = c;
 
         const ui::Theme& theme = ui::Theme::current();
@@ -420,8 +431,9 @@ protected:
         const ui::Window* window = this->window();
         const double scale = window ? window->scale() : 1;
         m_icon->setPixels(int(std::round(96 * std::max(1.0, std::ceil(scale)))));
-        const double iconOpacity = m_item && m_item->isHidden ? 0.5 : 1.0;
+        const double iconOpacity = m_item && (m_item->isHidden || m_cut) ? 0.5 : 1.0;
         m_icon->setOpacity(iconOpacity);
+        m_emblem->setOpacity(iconOpacity);
         layoutThumbnail(icon, scale);
         m_icon->setVisible(!m_thumbnail->isVisible());
         m_emblem->setGeometry({icon.x + icon.width - 12 + 2, icon.y + icon.height - 12 + 2, 12, 12});
@@ -537,7 +549,7 @@ private:
         }
 
         m_thumbnail->setCornerRadius(3);
-        m_thumbnail->setOpacity(m_item->isHidden ? 0.5 : 1.0);
+        m_thumbnail->setOpacity((m_item->isHidden || m_cut) ? 0.5 : 1.0);
         m_thumbnail->setVisible(true);
     }
 
@@ -581,6 +593,7 @@ private:
     bool m_dropTarget = false;
     bool m_dropAllowed = false;
     bool m_wantsThumbnail = false;
+    bool m_cut=false;
     ListColumns m_boundColumns;
     std::string m_imageKey;
     ui::SizeF m_thumbnailBox;
@@ -609,6 +622,13 @@ FolderListView::FolderListView(FolderModel& model)
 
 FolderListView::~FolderListView() = default;
 
+void FolderListView::setVisibleColumns(int mask)
+{
+    if (m_columns.shown == (mask & 7)) return;
+    m_columns.shown = mask & 7;
+    requestLayout();
+    requestPaint();
+}
 void FolderListView::loadColumns()
 {
     const Preferences& preferences = Preferences::instance();
@@ -620,21 +640,22 @@ void FolderListView::loadColumns()
 
 double FolderListView::headerHeight() const
 {
-    return topInset() + ListColumns::headerHeight();
+    return topInset() + (onFolderClick ? 0 : ListColumns::headerHeight());
 }
 
 void FolderListView::sortBy(int mode)
 {
     Preferences& preferences = Preferences::instance();
     const bool trash = m_columns.trash;
-    const int current = trash ? preferences.trashSortMode() : preferences.sortMode();
-    const bool currentDesc = trash ? preferences.trashSortDesc() : preferences.sortDesc();
+    const auto options = preferences.optionsFor(model().url());
+    const int current = trash ? preferences.trashSortMode() : options.sort;
+    const bool currentDesc = trash ? preferences.trashSortDesc() : options.descending;
     // Newest first is the useful default for dates.
     const bool descending = current == mode ? !currentDesc : mode == m_columns.dateSortMode();
     if (trash)
         preferences.setTrashSort(mode, descending);
     else
-        preferences.setSort(mode, descending);
+        preferences.setSortFor(model().url(), mode, descending);
 }
 
 void FolderListView::setColumnWidth(int column, double width, bool save)
@@ -668,6 +689,7 @@ void FolderListView::layout()
     m_columns.trash = model().isTrash();
     FolderView::layout();
     m_header->setBackground(topInset() > 0 ? std::nullopt : std::optional(ui::Theme::current().secondBackground));
+    m_header->setVisible(!onFolderClick);
     m_header->setGeometry({0, topInset(), geometry().width, ListColumns::headerHeight()});
     raiseChild(m_header);
     m_header->requestLayout();

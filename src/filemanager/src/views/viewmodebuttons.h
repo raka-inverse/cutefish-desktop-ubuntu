@@ -6,6 +6,7 @@
 #include "core/common.h"
 
 #include "ui/view.h"
+#include <functional>
 
 namespace cutefish::ui {
 class HeaderButton;
@@ -19,7 +20,8 @@ public:
     ViewModeButtons();
 
     void retranslate();
-    void updateMode(bool arranged);
+    void updateMode(bool arranged, int mode);
+    std::function<void(int)> onModeSelected;
     ui::SizeF sizeHint() const override;
     ui::RectF visualRect() const override;
 
@@ -30,6 +32,8 @@ protected:
 private:
     ui::HeaderButton* m_icons;
     ui::HeaderButton* m_list;
+    ui::HeaderButton* m_columns;
+    ui::HeaderButton* m_gallery;
 };
 
 } // namespace fm

@@ -39,16 +39,16 @@ static std::vector<PageInfo> makePages()
          .iconColor = Color::rgb(0x999999), .group = 2});
     add({.id = "appearance", .name = "appearance", .title = trNoop("Appearance"), .icon = "appearance.svg",
          .iconColor = Color::rgb(0x03B4CB), .group = 2,
-         .keywords = trNoop("theme, dark mode, light mode, accent color, dim wallpaper")});
+         .keywords = trNoop("style, colors, colours, transparency, theme, dark mode, light mode, accent color, dim wallpaper")});
     add({.id = "dock", .name = "dock", .title = trNoop("Dock & Desktop"), .icon = "dock.svg",
          .iconColor = Color::rgb(0x8585FC), .group = 2,
-         .keywords = trNoop("taskbar, position, size, auto hide, glass effect")});
+         .keywords = trNoop("dock, desktop, launcher, taskbar, position, size, auto hide, glass effect")});
     add({.id = "display", .name = "display", .title = trNoop("Display"), .icon = "display.svg",
          .iconColor = Color::rgb(0x0087ED), .group = 2,
          .keywords = trNoop("monitor, screen, resolution, refresh rate, scaling, brightness, rotation")});
     add({.id = "menubar", .name = "menubar", .title = trNoop("Menu Bar"), .icon = "menubar.svg",
          .iconColor = Color::rgb(0x999999), .group = 2,
-         .keywords = trNoop("top bar, controls, Wi-Fi, Bluetooth, battery, sound, volume")});
+         .keywords = trNoop("status bar, tray, clock, indicators, top bar, controls, Wi-Fi, Bluetooth, battery, sound, volume")});
     add({.id = "background", .name = "background", .title = trNoop("Wallpaper"), .icon = "wallpaper.svg",
          .iconColor = Color::rgb(0x34B4A7), .group = 2,
          .keywords = trNoop("background, desktop picture, image")});
@@ -88,7 +88,7 @@ static std::vector<PageInfo> makePages()
     // Sub pages, opened from inside a sidebar page; search lists them after it.
     add({.id = "about", .name = "about", .title = trNoop("About"), .icon = "about.svg",
          .iconColor = Color::rgb(0x24A7FD),
-         .keywords = trNoop("system, version, kernel, processor, memory, storage, hardware"),
+         .keywords = trNoop("computer, model, cpu, gpu, graphics, driver, ram, system, version, kernel, processor, memory, storage, hardware"),
          .parentId = "general"});
     add({.id = "language", .name = "language", .title = trNoop("Language & Region"), .icon = "globe.svg",
          .iconColor = Color::rgb(0x20A7FF),

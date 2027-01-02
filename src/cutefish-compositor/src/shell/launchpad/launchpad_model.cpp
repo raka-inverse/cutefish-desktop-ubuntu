@@ -8,6 +8,7 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <sstream>
 #include <tuple>
 #include <unistd.h>
 #include <utility>
@@ -228,10 +229,15 @@ void LaunchpadModel::updateRows()
         return;
     }
     std::vector<LaunchpadItem> results;
-    const auto match = [this, &results](const LaunchpadItem &item) {
-        if (containsIgnoringCase(item.name, m_searchKey) || containsIgnoringCase(item.genericName, m_searchKey)
-            || containsIgnoringCase(item.comment, m_searchKey) || containsIgnoringCase(item.id, m_searchKey))
-            results.push_back(item);
+    std::vector<std::string> terms;
+    std::istringstream input(m_searchKey);
+    for (std::string token; input >> token;) terms.push_back(token);
+    const auto match = [this, &results, &terms](const LaunchpadItem &item) {
+        for (const auto& term : terms) {
+            if (!containsIgnoringCase(item.name, term) && !containsIgnoringCase(item.genericName, term)
+                && !containsIgnoringCase(item.comment, term) && !containsIgnoringCase(item.id, term)) return;
+        }
+        results.push_back(item);
     };
     for (const LaunchpadItem &item : m_items) {
         if (!item.isFolder())
@@ -239,6 +245,9 @@ void LaunchpadModel::updateRows()
         for (const LaunchpadItem &child : item.children)
             match(child);
     }
+    std::stable_partition(results.begin(),results.end(),[this](const LaunchpadItem& item){
+        return containsIgnoringCase(item.name,m_searchKey);
+    });
     m_rows.sync(results);
 }
 

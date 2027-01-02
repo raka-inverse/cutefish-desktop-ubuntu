@@ -45,6 +45,7 @@ private:
     Dock *m_dock;
     std::unique_ptr<LaunchpadWallpaper> m_wallpaper;
     std::unique_ptr<ShellWindow> m_window;
+    std::unique_ptr<ShellWindow> m_searchPanel;
     LaunchpadView *m_view = nullptr;
     std::vector<base::Subscription> m_subscriptions;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);

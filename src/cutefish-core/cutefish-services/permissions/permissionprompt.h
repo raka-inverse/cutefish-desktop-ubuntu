@@ -77,6 +77,7 @@ private:
 
     cutefish::base::dbus::MethodCall m_call;
     std::string m_kindIcon;
+    bool m_allowReturn = true;
     std::string m_parentWindow;
     Application m_application;
     bool m_finished = false;

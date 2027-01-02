@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Cutefish Weather
+Icon=weather-clear
+Exec=cutefish-weather
+Terminal=false
+Categories=Utility;

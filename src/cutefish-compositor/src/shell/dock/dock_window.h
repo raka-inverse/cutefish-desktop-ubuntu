@@ -202,6 +202,8 @@ private:
     DockIcon *iconAt(const ui::PointF &position) const;
     void reorderMinimized();
     void retire(DockIcon *icon);
+    void cancelDockMenuRequest();
+    void showIconMenu(DockIcon *icon, bool prepared);
     void prepareDockMenu(const std::string &id, const std::shared_ptr<compositor::MenuModel> &dockMenu);
     static void callLaunchpad(base::dbus::Connection *bus, const char *method);
     static bool addDockMenuEntries(ui::Menu &menu, const std::shared_ptr<compositor::MenuModel> &model, int32_t id);
@@ -268,7 +270,6 @@ private:
     bool m_menuOpen = false;
     base::Timer m_dockMenuWait;
     base::Subscription m_dockMenuUpdate;
-    bool m_dockMenuPrepared = false;
 
     std::vector<uint64_t> m_landed;
     // Restored windows aiming at their closing slot, each with a fallback end.

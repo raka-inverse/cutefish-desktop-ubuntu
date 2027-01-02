@@ -158,6 +158,7 @@ FolderModel::FolderModel(FolderModelHost* host, bool desktop)
     , m_isDesktop(desktop)
 {
     m_showHiddenFiles = Preferences::instance().showHiddenFiles();
+    m_searchHome = Preferences::instance().searchHome();
 
     m_needSelectTimer.setSingleShot(true);
     m_needSelectTimer.setInterval(std::chrono::milliseconds(50));
@@ -243,9 +244,12 @@ FolderModel::FolderModel(FolderModelHost* host, bool desktop)
 
     createActions();
     m_subscriptions.push_back(ui::Clipboard::changed().connect([this](ui::ClipboardMode mode) {
-        if (mode == ui::ClipboardMode::Clipboard)
+        if (mode == ui::ClipboardMode::Clipboard) {
             updateActions();
+            refreshCut();
+        }
     }));
+    refreshCut();
     m_subscriptions.push_back(OperationsClient::instance().historyChanged.connect([this] {
         updateActions();
     }));
@@ -310,14 +314,28 @@ void FolderModel::contentsChanged(const ContentsChange& change)
 
     // A new folder is selected before its rename starts.
     if (!renameUrl.empty()) {
+        const bool focusFolder = !isDesktop() && m_creatingFolder;
+        m_creatingFolder=false;
+        if (focusFolder) {
+            resetPrefix();
+            m_needSelectUrls.clear();
+            m_pendingSelection.clear();
+            unpinSelection();
+            if (const int row=m_contents.rowForUrl(renameUrl); row>=0) {
+                m_currentIndex=row;
+                updateSelection({row},false,false);
+                scrollToItem.emit(row);
+            }
+        }
         auto timer = std::make_shared<base::Timer>();
         timer->setSingleShot(true);
-        timer->onTimeout = [this, alive = m_alive, renameUrl, timer]() mutable {
+        timer->onTimeout = [this, alive = m_alive, renameUrl, focusFolder, timer]() mutable {
             if (*alive) {
                 const int row = m_contents.rowForUrl(renameUrl);
                 if (row >= 0) {
-                    setSelected(row);
-                    requestRename.emit();
+                    if (!focusFolder) setSelected(row);
+                    if (!focusFolder || (selectionCount()==1 && isSelected(row)))
+                        requestRename.emit();
                 }
             }
             base::EventLoop::current()->post([timer] {});
@@ -342,6 +360,23 @@ std::string FolderModel::displayName(int row) const
         const std::string standard = standardFolderName(file->path);
         if (!standard.empty())
             return standard;
+    }
+    // Hiding is presentation only and limited to familiar document/media
+    // types. Unknown, executable, desktop launcher, bundle and link names
+    // remain explicit. The rename editor always uses the actual name.
+    if (!Preferences::instance().showExtensions() && !file->isDir && !file->isBundle &&
+        !file->isLink && file->displayName.empty()) {
+        const auto dot = file->name.rfind('.');
+        if (dot != std::string::npos && dot > 0) {
+            const std::string suffix = file->name.substr(dot + 1);
+            const std::string& type=file->mimeType;
+            if ((type.starts_with("image/") && (suffix=="png" || suffix=="jpg" || suffix=="jpeg" || suffix=="webp"))
+                || (type.starts_with("audio/") && (suffix=="mp3" || suffix=="wav" || suffix=="flac"))
+                || (type.starts_with("video/") && (suffix=="mp4" || suffix=="mkv" || suffix=="webm"))
+                || (type=="application/pdf" && suffix=="pdf")
+                || (type=="text/plain" && suffix=="txt"))
+                return file->name.substr(0,dot);
+        }
     }
     return file->text();
 }
@@ -451,6 +486,7 @@ std::string FolderModel::resolve(const std::string& url)
 
 void FolderModel::setUrl(const std::string& url)
 {
+    resetPrefix();
     if (url.empty())
         return;
 
@@ -814,31 +850,28 @@ void FolderModel::updateNeedSelectUrls()
 
 void FolderModel::keyboardSearch(const std::string& text)
 {
-    if (count() == 0)
+    if (count()==0 || text.empty())return;
+    const auto now=std::chrono::steady_clock::now();
+    if(isDesktop() || now-m_typed>=std::chrono::seconds(1))resetPrefix();
+    m_typed=now;
+    const auto rows=selectedRows();
+    const int current=rows.empty()?-1:rows.front();
+    const auto insensitive=base::strings::CaseSensitivity::Insensitive;
+    const bool cycle=m_prefix.size()==text.size() && base::strings::startsWith(m_prefix,text,insensitive);
+    const bool extend=!cycle && !m_prefix.empty();
+    const auto prefix=extend?m_prefix+text:text;
+    const int start=(extend && current>=0)?current:current+1;
+    for(int n=0;n<count();++n){
+        const int row=(start+n)%count();
+        if(!base::strings::startsWith(item(row)->text(),prefix,insensitive))continue;
+        if(isDesktop() && row==current)return;
+        m_currentIndex=row;
+        updateSelection({row},false,false);
+        m_prefix=prefix;
+        scrollToItem.emit(row);
         return;
-
-    const auto rows = selectedRows();
-    const int current = rows.empty() ? -1 : rows.front();
-    const int start = (current + 1) % count();
-    const auto matches = [&](int row) {
-        return base::strings::startsWith(item(row)->text(), text, base::strings::CaseSensitivity::Insensitive);
-    };
-
-    int found = -1;
-    for (int row = start; row < count() && found < 0; ++row) {
-        if (matches(row))
-            found = row;
     }
-    for (int row = 0; row < start && found < 0; ++row) {
-        if (matches(row))
-            found = row;
-    }
-    if (found < 0 || found == current)
-        return;
-
-    clearSelection();
-    setSelected(found);
-    scrollToItem.emit(found);
+    resetPrefix();
 }
 
 int FolderModel::fileExtensionBoundary(int row) const
@@ -870,6 +903,8 @@ void FolderModel::setSearchText(const std::string& text)
 {
     if (m_searchText == text)
         return;
+    if (m_searchText.empty() && !text.empty())
+        m_searchHome = Preferences::instance().searchHome();
     m_searchText = text;
     updateSearch();
     searchChanged.emit();
@@ -978,7 +1013,8 @@ void FolderModel::reserveCell(const std::string& name, int cell)
 void FolderModel::newFolder()
 {
     const std::string root = rootItem().path;
-    if (root.empty())
+    if (root.empty() || m_status != Status::Ready || isTrash() || !m_searchText.empty()
+        || !rootItem().isWritable)
         return;
 
     const std::string base = trc("default file name", "New Folder");
@@ -987,6 +1023,7 @@ void FolderModel::newFolder()
         name = base + std::to_string(i);
 
     const std::string url = base::url::fromLocalFile(root + '/' + name);
+    m_creatingFolder = true;
     m_newDocumentUrl = url;
     rememberNewDocumentPosition(name);
     OperationsClient::instance().mkdir(url);
@@ -1003,6 +1040,7 @@ void FolderModel::newTextFile()
     for (int i = 1; exists(root + '/' + name); ++i)
         name = base + std::to_string(i);
 
+    m_creatingFolder = false;
     m_newDocumentUrl = base::url::fromLocalFile(root + '/' + name);
     rememberNewDocumentPosition(name);
 
@@ -1091,6 +1129,32 @@ void FolderModel::rename(int row, const std::string& name)
             renameFailed.emit(from, destination);
         }
     });
+}
+
+void FolderModel::refreshCut()
+{
+    if (isDesktop()) return;
+    const auto revision=++m_cutRevision;
+    if (!m_cutUrls.empty()) {
+        m_cutUrls.clear();
+        cutChanged.emit();
+    }
+    const auto types=ui::Clipboard::mimeTypes();
+    if (std::find(types.begin(),types.end(),kCutSelection)==types.end()) return;
+    ui::Clipboard::requestData("text/uri-list",[this,alive=m_alive,revision](std::optional<std::string> data){
+        if (!*alive || revision!=m_cutRevision || !data) return;
+        ui::MimeData mime;
+        mime.setData("text/uri-list",*data);
+        for(const auto& url:mime.urls()) m_cutUrls.insert(url);
+        if(!m_cutUrls.empty())cutChanged.emit();
+    });
+}
+
+void FolderModel::cancelCut()
+{
+    const auto types=ui::Clipboard::mimeTypes();
+    if (!isDesktop() && std::find(types.begin(),types.end(),kCutSelection)!=types.end())
+        ui::Clipboard::clear();
 }
 
 void FolderModel::copy()
@@ -1811,7 +1875,8 @@ void FolderModel::updateActions()
                                          ? format(tr("Compress “{name}”"), {{"name", items.front()->name}})
                                          : std::string(tr("Compress Items"));
 
-    set("newFolder", !trash && !searching, rootItem().isWritable);
+    set("newFolder", !trash && !searching,
+        m_status == Status::Ready && !rootItem().path.empty() && rootItem().isWritable);
     set("newTextFile", !trash && !searching, rootItem().isWritable);
 
     if (m_clipboardTypes.empty())

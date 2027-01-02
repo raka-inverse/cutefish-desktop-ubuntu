@@ -40,7 +40,7 @@ public:
         WiFi,
         Battery,
         Sound,
-        Bluetooth,
+        Bluetooth, Search,
     };
 
     // `tasks` may be null.
@@ -85,7 +85,7 @@ public:
     base::Signal<> backgroundChanged;
 
 private:
-    static constexpr int kControlCount = 4;
+    static constexpr int kControlCount = 5;
 
     void reloadLanguage();
     void updateTimeFormat();
@@ -105,7 +105,7 @@ private:
     base::dbus::Match m_languageChanged;
     base::Job m_language;
     base::Job m_controlsLoad;
-    std::array<bool, kControlCount> m_controlShown {true, true, true, false};
+    std::array<bool, kControlCount> m_controlShown {true, true, true, false, true};
     std::array<bool, kControlCount> m_controlSet {};
     bool m_backgroundShown = false;
     bool m_backgroundSet = false;

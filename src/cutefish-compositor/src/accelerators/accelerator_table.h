@@ -34,6 +34,7 @@ struct AcceleratorData {
 // is fullscreen.
 inline constexpr auto kAcceleratorData = std::to_array<AcceleratorData>({
         {false, XKB_KEY_Super_L, NoModifier, AcceleratorAction::ToggleAppList},
+        {true, XKB_KEY_space, MetaDown, AcceleratorAction::ToggleCutefishSearch},
         {true, XKB_KEY_l, MetaDown, AcceleratorAction::LockScreen},
 
         {true, XKB_KEY_Tab, AltDown, AcceleratorAction::CycleForwardMru},
@@ -95,6 +96,7 @@ inline constexpr auto kAcceleratorData = std::to_array<AcceleratorData>({
 
 // Command reaches the compositor as Meta, so MetaDown reads as Command.
 inline constexpr auto kCommandAcceleratorData = std::to_array<AcceleratorData>({
+        {true, XKB_KEY_space, MetaDown, AcceleratorAction::ToggleCutefishSearch},
         {true, XKB_KEY_q, ControlDown | MetaDown, AcceleratorAction::LockScreen},
 
         {true, XKB_KEY_Tab, MetaDown, AcceleratorAction::CycleForwardMru},

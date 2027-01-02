@@ -8,6 +8,7 @@
 #include "base/signal.h"
 
 #include <memory>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -25,7 +26,52 @@ public:
     enum ViewMethod {
         List = 0,
         Grid = 1,
+        Columns = 2,
+        Gallery = 3,
     };
+
+    // Display options shared by ordinary folders unless pinned to a location.
+    struct ViewOptions {
+        int mode = Grid;
+        double iconSize = 64;
+        int columns = 7; // date, size, kind
+        int sort = 0;
+        bool descending = false;
+        bool operator==(const ViewOptions&) const = default;
+    };
+    ViewOptions optionsFor(const std::string& url) const;
+    bool hasFolderOptions(const std::string& url) const;
+    void setFolderOptions(const std::string& url, ViewOptions options);
+    void clearFolderOptions(const std::string& url);
+    void setOptions(const std::string& url, ViewOptions options);
+    void setViewFor(const std::string& url, int mode);
+    void setSortFor(const std::string& url, int mode, bool descending);
+
+    // Sidebar rows remain in the original PlacesModel; flags filter rendering.
+    enum SidebarFlags { Internal = 1, Locations = 2, Network = 4, Trash = 8 };
+    enum ToolbarFlags { NewFolder = 1, Info = 2, Terminal = 4, PreviewAction = 8, Connect = 16 };
+    int sidebarSections() const { return m_sidebarSections; }
+    void setSidebarSections(int flags);
+    bool showSidebar() const { return m_showSidebar; }
+    void setShowSidebar(bool show);
+    int toolbarActions() const { return m_toolbarActions; }
+    void setToolbarActions(int flags);
+    bool showPreview() const { return m_showPreview; }
+    void setShowPreview(bool show);
+    bool foldersFirst() const { return m_foldersFirst; }
+    void setFoldersFirst(bool first);
+    bool searchHome() const { return m_searchHome; }
+    void setSearchHome(bool home);
+    std::string newWindowLocation() const { return m_newWindowLocation; }
+    void setNewWindowLocation(std::string location);
+    bool alternateOpenInTab() const { return m_alternateOpenInTab; }
+    void setAlternateOpenInTab(bool value);
+    bool showExtensions() const { return m_showExtensions; }
+    void setShowExtensions(bool value);
+    bool warnExtension() const { return m_warnExtension; }
+    void setWarnExtension(bool value);
+    bool showFreeSpace() const { return m_showFreeSpace; }
+    void setShowFreeSpace(bool show);
 
     // Sort columns, the directory model's.
     enum SortColumn {
@@ -64,12 +110,20 @@ public:
     void setGridIconSize(double size);
 
     // The width new windows open their sidebar at.
+    double galleryRatio = .66;
+    void saveGallery(double r) { galleryRatio = r; save(); }
     double sidebarWidth() const { return m_sidebarWidth; }
     void setSidebarWidth(double width);
 
     // In every folder, the desktop's included.
     bool showHiddenFiles() const { return m_showHiddenFiles; }
     void setShowHiddenFiles(bool show);
+
+    // Optional browser footer rows, shared by all browser windows.
+    bool showStatusBar() const { return m_showStatusBar; }
+    void setShowStatusBar(bool show);
+    bool showPathBar() const { return m_showPathBar; }
+    void setShowPathBar(bool show);
 
     // [Network] recentServers, newest first, at most ten.
     std::vector<std::string> recentServers() const;
@@ -105,6 +159,22 @@ private:
     double m_gridIconSize = 64;
     double m_sidebarWidth = 190;
     bool m_showHiddenFiles = false;
+    bool m_showStatusBar = false;
+    bool m_showPathBar = false;
+    int m_sidebarSections = 15;
+    bool m_showSidebar = true;
+    int m_toolbarActions = 0;
+    bool m_showPreview = false;
+    bool m_foldersFirst = true;
+    bool m_searchHome = true;
+    bool m_showFreeSpace = true;
+    bool m_alternateOpenInTab = true;
+    bool m_showExtensions = true;
+    bool m_warnExtension = true;
+    std::string m_newWindowLocation;
+    int m_listColumns = 7;
+    std::map<std::string, ViewOptions> m_folderOptions;
+
 };
 
 } // namespace fm

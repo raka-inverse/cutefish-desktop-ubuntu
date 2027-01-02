@@ -81,6 +81,9 @@ public:
     int64_t processId() const { return m_processId; }
 
     void setProcessId(int64_t pid) { m_processId = pid; }
+    // True only for the PID obtained from native Wayland client credentials.
+    bool hasVerifiedClientPid() const { return m_verifiedClientPid; }
+    void setVerifiedClientPid(bool verified) { m_verifiedClientPid = verified; }
 
     WindowRole role() const { return m_role; }
 
@@ -338,6 +341,7 @@ private:
     std::string m_applicationId;
     std::string m_iconFile;
     int64_t m_processId = 0;
+    bool m_verifiedClientPid = false;
     WindowRole m_role = WindowRole::Normal;
     FocusPolicy m_focusPolicy = FocusPolicy::Normal;
     PanelBehavior m_panelBehavior = PanelBehavior::StayAbove;

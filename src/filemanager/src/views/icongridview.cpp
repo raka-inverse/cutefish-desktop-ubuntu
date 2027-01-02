@@ -195,10 +195,12 @@ void IconItem::bind(int index, int row)
     const bool dropAllowed = m_view->dropTargetAllowedFor(index);
     const bool labelShown = m_view->renamingIndex() != index;
     // What the item's own layout and paint go by; its child views ask for theirs.
-    bool changed = fresh || selected != m_selected || item->isHidden != m_hidden || dropTarget != m_dropTarget
+    const bool cut=model.cutMarked(item->url);
+    bool changed = fresh || cut!=m_cut || selected != m_selected || item->isHidden != m_hidden || dropTarget != m_dropTarget
             || dropAllowed != m_dropAllowed || iconSize != m_iconSize || labelShown != m_label->isVisible();
     m_selected = selected;
     m_hidden = item->isHidden;
+    m_cut=cut;
     m_dropTarget = dropTarget;
     m_dropAllowed = dropAllowed;
     m_iconSize = iconSize;
@@ -279,8 +281,8 @@ void IconItem::layoutIcon(const ui::RectF& iconItem, double emblemSize)
     const ui::RectF iconRect {iconItem.x + centeredStart(iconItem.width, iconSize), iconItem.y, iconSize, iconSize};
     m_icon->setGeometry(iconRect);
     m_overlay->setGeometry(iconRect);
-    m_icon->setOpacity(m_hidden ? 0.5 : 1.0);
-    m_overlay->setOpacity(0.5 * (m_hidden ? 0.5 : 1.0));
+    m_icon->setOpacity((m_hidden || m_cut) ? 0.5 : 1.0);
+    m_overlay->setOpacity(0.5 * ((m_hidden || m_cut) ? 0.5 : 1.0));
 
     layoutThumbnail();
     const bool thumbnailShown = m_thumbnail->isVisible();
@@ -291,7 +293,7 @@ void IconItem::layoutIcon(const ui::RectF& iconItem, double emblemSize)
     m_emblem->setSize(emblemSize);
     m_emblem->setGeometry({anchor.x + anchor.width - emblemSize, anchor.y + anchor.height - emblemSize, emblemSize,
                            emblemSize});
-    m_emblem->setOpacity(m_hidden ? 0.5 : 1.0);
+    m_emblem->setOpacity((m_hidden || m_cut) ? 0.5 : 1.0);
 }
 
 void IconItem::paint(ui::Painter& painter)
@@ -415,7 +417,7 @@ void IconItem::layoutThumbnail()
     }
 
     m_thumbnail->setCornerRadius(paintedHeight * 0.1);
-    m_thumbnail->setOpacity(m_hidden ? 0.5 : 1.0);
+    m_thumbnail->setOpacity((m_hidden || m_cut) ? 0.5 : 1.0);
     m_thumbnail->setVisible(true);
 }
 

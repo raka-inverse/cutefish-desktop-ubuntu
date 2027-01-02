@@ -149,6 +149,12 @@ bool XwaylandServer::start(const Options& options)
         fail("cannot write Xauthority");
         return false;
     }
+    if (runtime && std::string(runtime) == "/run/user/" + std::to_string(getuid())) {
+        const auto alias = std::string(runtime) + "/xauth_"
+                + std::filesystem::path(m_runtime.path()).filename().string();
+        if (link(m_authority.c_str(), alias.c_str()) == 0)
+            m_authority = alias;
+    }
     if (!m_options.lazy)
         return launch();
     if (!openSockets()) {

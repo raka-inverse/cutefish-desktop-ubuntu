@@ -288,3 +288,23 @@ TEST_F(PermissionPromptTest, EmptyPartsOfThePromptMoveIt)
     EXPECT_EQ(ui::TestInput::moveRequests(window), 1);
     ui::TestInput::release(window, {30, 30});
 }
+
+TEST_F(PermissionPromptTest, RejectsUnauthorizedGlobalShortcutCaller)
+{
+    std::optional<Answer> answer;
+
+    dbus::VariantMap options{
+        {"shortcut_summary",
+         dbus::Variant(std::string("Push to Talk - Ctrl + Space"))}
+    };
+
+    prompt("unauthorized-shortcut", "global-shortcuts",
+           options, answer);
+
+    ASSERT_TRUE(answered(answer));
+    EXPECT_TRUE(answer->error);
+    EXPECT_EQ(answer->errorName,
+              "org.freedesktop.DBus.Error.AccessDenied");
+
+    EXPECT_EQ(manager->prompt("unauthorized-shortcut"), nullptr);
+}

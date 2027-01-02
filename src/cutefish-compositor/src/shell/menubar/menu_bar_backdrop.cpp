@@ -16,8 +16,10 @@ void MenuBarBackdrop::follow(Wallpaper *wallpaper)
 {
     m_judgementChanged.reset();
     m_wallpaper = wallpaper;
-    if (!m_wallpaper)
+    if (!m_wallpaper) {
+        setUnavailable();
         return;
+    }
     const auto update = [this] { present(m_wallpaper->isJudged(), m_wallpaper->style()); };
     m_judgementChanged = m_wallpaper->judgementChanged.connect(update);
     update();

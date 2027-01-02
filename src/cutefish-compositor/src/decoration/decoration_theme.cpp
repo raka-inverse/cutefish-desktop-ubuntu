@@ -21,14 +21,14 @@ constexpr render::Color rgb(int r, int g, int b, float a = 1.0f)
 const Palette kLight {
     rgb(255, 255, 255), // titleBar
     rgb(56, 56, 56), // captionActive   #383838
-    rgb(127, 127, 127), // captionInactive #7F7F7F
+    rgb(100, 103, 110), // captionInactive #7F7F7F
     rgb(245, 246, 250), // opaqueBackdrop  #F5F6FA
 };
 
 const Palette kDark {
     rgb(44, 44, 45), // titleBar        #2C2C2D
-    rgb(202, 203, 206), // captionActive   #CACBCE
-    rgb(112, 112, 112), // captionInactive #707070
+    rgb(229, 230, 233), // captionActive   #CACBCE
+    rgb(158, 159, 164), // captionInactive #707070
     rgb(44, 44, 45), // opaqueBackdrop  #2C2C2D
 };
 

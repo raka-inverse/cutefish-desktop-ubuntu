@@ -58,7 +58,7 @@ ExternalProject_Add(skia-build
     SOURCE_DIR ${SKIA_SOURCE_DIR}
     BINARY_DIR ${SKIA_BUILD_DIR}
     CONFIGURE_COMMAND ${SKIA_GN} gen ${SKIA_BUILD_DIR} --root=${SKIA_SOURCE_DIR}
-    BUILD_COMMAND ${SKIA_NINJA} -C ${SKIA_BUILD_DIR}
+    BUILD_COMMAND ${SKIA_NINJA} -j2 -C ${SKIA_BUILD_DIR}
         skia modules/svg modules/skresources modules/skparagraph modules/skshaper
         modules/skunicode
     INSTALL_COMMAND ""

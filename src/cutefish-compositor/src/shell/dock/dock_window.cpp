@@ -575,7 +575,7 @@ render::GlassParams DockWindow::glass() const
         glass.tintAlpha = component(alpha);
         return glass;
     }
-    const double alpha = dark ? blend(0.12, 0.29, 0.50) : blend(0.16, 0.25, 0.53);
+    const double alpha = dark ? blend(0.12, 0.32, 0.50) : blend(0.16, 0.34, 0.53);
     const double value = (dark ? blend(0.046, 0.110, 0.190) : blend(0.060, 0.150, 0.530)) / alpha;
     glass.tintRed = glass.tintGreen = glass.tintBlue = component(value);
     glass.tintAlpha = component(alpha);
@@ -780,6 +780,7 @@ void DockWindow::updateStrut()
 
 void DockWindow::retranslate()
 {
+    cancelDockMenuRequest();
     if (m_menu)
         m_menu->close();
     hideTooltip();

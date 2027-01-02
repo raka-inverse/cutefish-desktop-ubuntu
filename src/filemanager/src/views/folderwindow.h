@@ -31,6 +31,7 @@ namespace fm {
 class FolderWindowRoot;
 class PathBar;
 class SideBar;
+enum class OptionsPage;
 
 // What a browser window asks of the process: other windows and the dialogs.
 class FileManagerHost
@@ -121,6 +122,7 @@ private:
     void showTabMenu(int index, ui::PointF position);
     void syncNavigation();
     void updateHeader();
+    void updateFooter();
     void retranslate();
     void updateBackground();
     void updateBlur();
@@ -129,6 +131,11 @@ private:
     // The menus the menu bar shows while the window is active.
     void buildMainMenu();
     void showAbout();
+    void showOptions(OptionsPage page);
+    void newBrowserWindow();
+    void runToolbarAction(int flag);
+    void showToolbarActions();
+    void chooseView(int mode);
     double headerHeight() const;
     void addShortcuts();
 
@@ -160,6 +167,7 @@ private:
     std::unique_ptr<ui::Menu> m_menu;
     std::unique_ptr<ui::Toast> m_toast;
     std::unique_ptr<ui::AboutDialog> m_aboutDialog;
+    std::unique_ptr<ui::Window> m_optionsWindow;
     std::unique_ptr<class ArchivePasswordPrompt> m_archivePassword;
     std::vector<base::Subscription> m_pageSubscriptions;
     std::vector<base::Subscription> m_subscriptions;

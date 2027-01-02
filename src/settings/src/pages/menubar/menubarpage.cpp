@@ -43,6 +43,7 @@ public:
         : m_menuBar(dbus::Connection::session(), "org.cutefish.MenuBar", "/MenuBar", "org.cutefish.MenuBar")
     {
         const Settings shell(paths::cutefishConfig("shell"));
+        rcSearch=shell.boolValue("MenuBar/ShowSearch", true);
         m_wifi = shell.boolValue("MenuBar/ShowWiFi", true);
         m_battery = shell.boolValue("MenuBar/ShowBattery", true);
         m_sound = shell.boolValue("MenuBar/ShowSound", true);
@@ -52,6 +53,7 @@ public:
 
     bool isControlShown(const std::string& control) const
     {
+        if(control=="search") return rcSearch;
         if (control == kWiFi)
             return m_wifi;
         if (control == kBattery)
@@ -65,7 +67,7 @@ public:
 
     void setControlShown(const std::string& control, bool shown)
     {
-        bool* value = control == kWiFi        ? &m_wifi
+        bool* value = control=="search" ? &rcSearch : control == kWiFi        ? &m_wifi
                       : control == kBattery   ? &m_battery
                       : control == kSound     ? &m_sound
                       : control == kBluetooth ? &m_bluetooth
@@ -91,6 +93,7 @@ private:
     bool m_battery = true;
     bool m_sound = true;
     bool m_bluetooth = false;
+    bool rcSearch=false;
     bool m_background = false;
 };
 
@@ -154,6 +157,9 @@ public:
         addControl(window, list, MenuBarSettings::kBluetooth, "bluetooth");
         addControl(window, list, MenuBarSettings::kBattery, "battery");
         addControl(window, list, MenuBarSettings::kSound, "sound");
+        auto* rcSearch=list->addChild<SwitchRow>(tr("Search"));
+        rcSearch->setChecked(m_settings.isControlShown("search"));
+        rcSearch->onToggled=[this](bool v){m_settings.setControlShown("search",v);};
     }
 
 private:

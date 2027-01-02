@@ -287,6 +287,8 @@ private:
     std::unique_ptr<accelerators::DBusAcceleratorDelegate> m_acceleratorDelegate;
     std::unique_ptr<accelerators::AcceleratorController> m_acceleratorController;
     std::unique_ptr<accelerators::AcceleratorFilter> m_acceleratorFilter;
+    base::Subscription m_portalSessionBlocked;
+    base::Subscription m_portalInhibitorActivated;
     std::unique_ptr<accelerators::AcceleratorService> m_acceleratorService;
     // The settings go first, and with them the connections feeding the corners.
     std::unique_ptr<accelerators::HotCornerController> m_hotCorners;

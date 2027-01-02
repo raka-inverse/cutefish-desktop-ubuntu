@@ -602,6 +602,7 @@ Window *WindowManager::createWindow(compositor::Surface *rootSurface, const Wind
 
     window->setApplicationId(init.applicationId);
     window->setProcessId(init.processId);
+    window->setVerifiedClientPid(init.verifiedClientPid);
     window->setMinimumSize(init.minimumSize);
     window->setMaximumSize(init.maximumSize);
     window->setFocusPolicy(window->isPopup() ? FocusPolicy::NoFocus : init.focusPolicy);

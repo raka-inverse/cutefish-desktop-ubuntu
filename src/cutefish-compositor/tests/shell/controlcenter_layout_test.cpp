@@ -6,6 +6,8 @@
 
 #include "fake_control_center_services.h"
 #include "shell/controlcenter/control_center_view.h"
+#include "shell/controlcenter/level_reading.h"
+#include "shell/controlcenter/level_slider.h"
 #include "shell/controlcenter/tiles.h"
 #include "shell/shell_data.h"
 #include "shell/shell_style.h"
@@ -47,9 +49,10 @@ TEST(ControlCenterLayout, DefaultPanelFitsTheAvailableConnections)
         bool carrier;
         Card first;
         Card second;
+        Card third = None;
     };
     const Case cases[] = {
-        {true, true, true, Wifi, Bluetooth},
+        {true, true, true, Wifi, Bluetooth, Wired},
         {true, true, false, Wifi, Bluetooth},
         {true, false, true, Wifi, Wired},
         {true, false, false, Wifi, None},
@@ -79,7 +82,7 @@ TEST(ControlCenterLayout, DefaultPanelFitsTheAvailableConnections)
         shell::CardItem *cards[] = {view->wirelessCard(), view->ethernetCard(), view->bluetoothCard()};
         for (int i = 0; i < None; ++i) {
             const auto *card = cards[i];
-            const bool shown = row.first == i || row.second == i;
+            const bool shown = row.first == i || row.second == i || row.third == i;
             EXPECT_EQ(shown, card->isVisible());
             if (!shown)
                 continue;
@@ -112,7 +115,9 @@ TEST(ControlCenterLayout, DefaultPanelFitsTheAvailableConnections)
                 EXPECT_EQ(ui::RectF(10, 10, 310, 56), cards[row.first]->geometry());
             EXPECT_EQ(ui::RectF(10, row.first == None ? 10 : 76, 310, 56), media->geometry());
         }
-        EXPECT_EQ(row.first == None ? 76 : 142, view->darkModeCard()->geometry().y);
+        if (row.third != None)
+            EXPECT_EQ(ui::RectF(10, 142, 310, 56), cards[row.third]->geometry());
+        EXPECT_EQ(row.first == None ? 76 : row.third != None ? 208 : 142, view->darkModeCard()->geometry().y);
         services.adjustable = services.sink = false;
         view->refresh();
         window.setSize({view->width(), view->windowHeight(1.75)});
@@ -179,4 +184,22 @@ TEST(ControlCenterLayout, DefaultPanelFitsTheAvailableConnections)
             EXPECT_LT(title.x + title.width, previous.x);
         }
     }
+}
+
+TEST(ControlCenterLayout, AudioReadingsKeepMuteSeparateFromRememberedVolume)
+{
+    using shell::audioLevelReading;
+    EXPECT_DOUBLE_EQ(0.36, audioLevelReading(true, false, 0.36).slider);
+    EXPECT_EQ(36, audioLevelReading(true, false, 0.36).percent);
+    const auto muted = audioLevelReading(true, true, 0.80);
+    EXPECT_DOUBLE_EQ(0, muted.slider);
+    EXPECT_DOUBLE_EQ(0, muted.audible);
+    EXPECT_EQ(80, muted.percent);
+    const auto amplified = audioLevelReading(true, false, 1.25);
+    EXPECT_DOUBLE_EQ(1, amplified.slider);
+    EXPECT_EQ(125, amplified.percent);
+    EXPECT_EQ(0, audioLevelReading(false, false, 1).percent);
+    EXPECT_EQ(0, audioLevelReading(true, false, -1).percent);
+    EXPECT_EQ(100, shell::brightnessPercent(120));
+    EXPECT_EQ(0, shell::brightnessPercent(-1));
 }

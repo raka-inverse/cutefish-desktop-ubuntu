@@ -150,7 +150,11 @@ public:
 
     const std::string &applicationId() const { return m_applicationId; }
 
-    void setProcessId(int64_t pid) { m_processId = pid; }
+    void setProcessId(int64_t pid, bool verified = false)
+    {
+        m_processId = pid;
+        m_verifiedClientPid = verified;
+    }
 
     int64_t processId() const { return m_processId; }
 
@@ -300,6 +304,7 @@ private:
     std::string m_title;
     std::string m_applicationId;
     int64_t m_processId = 0;
+    bool m_verifiedClientPid = false;
 
     base::Rect m_geometry;
     base::Rect m_pendingGeometry;

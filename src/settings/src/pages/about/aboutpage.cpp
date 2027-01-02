@@ -5,6 +5,7 @@
 
 #include "base/i18n.h"
 #include "pages/about/aboutinfo.h"
+#include "pages/about/aboutgpu.h"
 #include "pages/about/devicename.h"
 #include "ui/label.h"
 #include "ui/cell_layout.h"
@@ -104,7 +105,13 @@ public:
         card->addChild<InfoRow>(tr("Kernel version"), about::kernelVersion())->setName("about:info");
         card->addChild<InfoRow>(tr("Processor"), about::processor())->setName("about:info");
         card->addChild<InfoRow>(tr("RAM"), about::memorySize())->setName("about:info");
-        card->addChild<InfoRow>(tr("Internal storage"), about::internalStorage())->setName("about:info");
+        Card* devices = content()->addChild<Card>(Card::Style::List);
+        const auto graphics = about::graphicsInfo();
+        if (!graphics.model.empty())
+            devices->addChild<InfoRow>(tr("Graphics"), graphics.model)->setName("about:info");
+        if (!graphics.driver.empty())
+            devices->addChild<InfoRow>(tr("Graphics driver"), graphics.driver)->setName("about:info");
+        devices->addChild<InfoRow>(tr("Internal storage"), about::internalStorage())->setName("about:info");
 
         Card* licensesCard = content()->addChild<Card>(Card::Style::List);
         NavigationItem* licenses = licensesCard->addChild<NavigationItem>(tr("Open-Source Licenses"));

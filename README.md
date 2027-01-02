@@ -1,3 +1,7 @@
+## Monorepo migration candidate
+
+Edit src/<component> and src/packaging/debian directly. Old patches are retained for reference only, except patches/skia-only.patch. versions.lock records import provenance and pins external Skia. PDFium is fetched separately. Review SOURCE-NOTICES.tsv before publication. The following documentation describes the original baseline.
+
 # Cutefish Desktop for Ubuntu
 
 An independent community port of [Cutefish Desktop](https://cutefish.org/) for **Ubuntu 26.04 on AMD64**.

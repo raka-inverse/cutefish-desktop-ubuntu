@@ -6,12 +6,14 @@
 #include "desktop/desktopview.h"
 #include "desktop/desktopwindow.h"
 #include "model/foldermodel.h"
+#include "ops/operations.h"
 #include "views/folderpage.h"
 #include "views/folderwindow.h"
 #include "views/folderview.h"
 #include "views/renameeditor.h"
 
 #include "base/dbus.h"
+#include "base/process.h"
 #include "base/url.h"
 #include "ui/application.h"
 #include "ui/drag.h"
@@ -196,6 +198,42 @@ TEST(FolderTouchTest, SwipingTheFolderPreservesItsSelection)
     }));
     EXPECT_EQ(model.selectedRows(), std::vector<int>{0});
     EXPECT_FALSE(model.dragging());
+}
+
+TEST(ShortcutTest, ControlShiftNCreatesOneFolderAndIgnoresRepeat)
+{
+    auto& loop = s_app->loop();
+    fm::OperationsClient::instance();
+    base::Process daemon;
+    ASSERT_TRUE(daemon.start(FILEMANAGER_DAEMON));
+    struct StopDaemon {
+        base::Process& process;
+        ~StopDaemon() {
+            process.terminate();
+            process.waitForFinished(std::chrono::seconds(3));
+        }
+    } stop {daemon};
+    auto bus = base::dbus::Connection::open(base::dbus::Connection::Bus::Session, &loop);
+    ASSERT_TRUE(bus);
+    const base::dbus::Proxy manager(bus.get(), "org.cutefish.FileOperations", "/org/cutefish/FileOperations",
+                                    "org.cutefish.FileOperations.Manager1");
+    ASSERT_TRUE(runUntil(loop, [&] { return manager.call("CanUndo").value<bool>().has_value(); }));
+    fmtest::TemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    Host host;
+    fm::FolderPage::Start start;
+    start.url = base::url::fromLocalFile(directory.path());
+    fm::FolderPage page(&host, start);
+    auto& model = page.model();
+    ASSERT_TRUE(runUntil(s_app->loop(), [&] { return model.status() == fm::FolderModel::Status::Ready; }));
+    ASSERT_TRUE(model.rootItem().isWritable);
+
+    const uint32_t modifiers = ui::ControlModifier | ui::ShiftModifier;
+    EXPECT_TRUE(press(page, 'n', modifiers));
+    ASSERT_TRUE(runUntil(s_app->loop(), [&] { return std::filesystem::is_directory(directory.filePath("New Folder")); }));
+    EXPECT_TRUE(page.view()->sendKey(ui::KeyEvent {.key = 'n', .modifiers = modifiers, .repeat = true}));
+    fmtest::runFor(s_app->loop(), 200);
+    EXPECT_FALSE(std::filesystem::exists(directory.filePath("New Folder1")));
 }
 
 TEST(ShortcutTest, F2RenamesTheCurrentItem)

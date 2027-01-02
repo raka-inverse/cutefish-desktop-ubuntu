@@ -237,7 +237,7 @@ void Application::initEnvironments()
 
     // Qt
     if (isEmptyVariable("WAYLAND_DISPLAY"))
-        setenv("WAYLAND_DISPLAY", "cutefish-0", 1);
+        setenv("WAYLAND_DISPLAY", "wayland-0", 1);
     setenv("QT_QPA_PLATFORMTHEME", "cutefish", 1);
 
     // ref:

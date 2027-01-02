@@ -50,7 +50,7 @@ public:
         Backward,
     };
 
-    static constexpr int kShowDelayMs = 150;
+    static constexpr int kShowDelayMs = 120;
     static constexpr double kMouseMovementThreshold = 5;
 
     WindowCycleController(WindowManager *manager, MruWindowTracker *mruTracker);
@@ -59,6 +59,7 @@ public:
     ~WindowCycleController();
 
     bool canCycle() const;
+    void cycleSameApp(bool reverse);
 
     void handleCycleWindow(Direction direction);
 

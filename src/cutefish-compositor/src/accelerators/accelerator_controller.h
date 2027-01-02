@@ -18,6 +18,7 @@
 #include "accelerators/accelerator_commands.h"
 #include "accelerators/accelerator_launchpad_state_machine.h"
 #include "accelerators/accelerator_manager.h"
+#include "accelerators/portal_shortcut_registry.h"
 #include "accelerators/accelerator_history.h"
 #include "base/signal.h"
 
@@ -33,6 +34,15 @@ public:
     AcceleratorController(AcceleratorConfiguration *configuration, const CommandContext &context,
                           std::function<bool()> anyKeysPressed);
     ~AcceleratorController() override;
+    PortalShortcutRegistry &portalShortcuts()
+    {
+        return m_portalShortcuts;
+    }
+
+    bool portalShortcutsAllowed() const;
+    bool sameAppCycleAllowed() const;
+    bool hasDesktopShortcut(const Accelerator &accelerator) const;
+
 
     enum class Restriction {
         None,
@@ -82,6 +92,7 @@ private:
     Restriction acceleratorProcessingRestriction(AcceleratorAction action) const;
 
     AcceleratorManager m_manager;
+    PortalShortcutRegistry m_portalShortcuts;
     AcceleratorHistory m_history;
     AcceleratorLaunchpadStateMachine m_launchpadStateMachine;
     AcceleratorConfiguration *m_configuration = nullptr;

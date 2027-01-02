@@ -1,3 +1,5 @@
+#include "core/thumbnails.h"
+#include <sys/stat.h>
 // SPDX-FileCopyrightText: 2026 Reion Wong <reionwong@gmail.com>
 // SPDX-License-Identifier: BSD-3-Clause
 
@@ -569,6 +571,9 @@ class PreviewImagePage : public ui::View
 public:
     PreviewImagePage()
     {
+        draft = addChild<ui::ImageView>();
+        draft->setFillMode(ui::ImageView::FillMode::PreserveAspectFit);
+        draft->setVisible(false);
         viewer = addChild<ui::ZoomableImageView>();
         viewer->setBottomCornerRadius(ui::Theme::current().windowRadius);
         busy = addChild<ui::BusyIndicator>();
@@ -586,11 +591,36 @@ public:
 
     void setImage(const PreviewFile& file, ui::SizeF prepared, double ratio)
     {
+        m_draftRequest={};
+        draft->setVisible(false);
+        draft->setPixels(0,0,nullptr,0,true);
+        auto path=base::url::toLocalFile(file.url).value_or(std::string());
+        struct stat st{};
+        if(!file.animated && !path.empty() && !thumbnails::isOnMount(path) && stat(path.c_str(),&st)==0){
+            for(int size:{96,768}){
+                auto bitmap=thumbnails::cached(path,st.st_mtime,size,size);
+                if(bitmap.isNull() || bitmap.format()!=ui::Bitmap::Format::Argb32Premultiplied)continue;
+                draft->setPixels(bitmap.width(),bitmap.height(),reinterpret_cast<const uint32_t*>(bitmap.constBits()),bitmap.stride(),true);
+                draft->setVisible(true);break;
+            }
+        }
+        if (!draft->isVisible() && !file.animated && !file.vector && !path.empty()
+            && S_ISREG(st.st_mode) && st.st_size>1024*1024) {
+            m_draftRequest=thumbnails::load(path,st.st_mtime,96,96,[this](const ui::Bitmap& b){
+                if(!viewer->isLoading()||b.isNull()||b.format()!=ui::Bitmap::Format::Argb32Premultiplied)return;
+                draft->setPixels(b.width(),b.height(),reinterpret_cast<const uint32_t*>(b.constBits()),b.stride(),true);
+                draft->setVisible(true);
+                busy->setVisible(false);
+                busy->setRunning(false);
+            });
+        }
         const ui::ImageInfo info {true, file.width, file.height, file.animated, file.vector};
         viewer->setImage(base::url::toLocalFile(file.url).value_or(std::string()), info, prepared, ratio);
         updateStatus();
     }
 
+    base::Subscription m_draftRequest;
+    ui::ImageView* draft;
     ui::ZoomableImageView* viewer;
     ui::BusyIndicator* busy;
     ui::Label* failed;
@@ -598,6 +628,7 @@ public:
 protected:
     void layout() override
     {
+        draft->setGeometry(localRect());
         viewer->setGeometry(localRect());
         const ui::RectF rect = localRect();
         busy->setGeometry({centeredStart(rect.width, 22), centeredStart(rect.height, 22), 22, 22});
@@ -618,8 +649,9 @@ private:
         if (!loading)
             m_busyDelay.stop();
         m_wasLoading = loading;
-        busy->setVisible(loading && m_elapsed);
-        busy->setRunning(loading && m_elapsed);
+        if(!loading)draft->setVisible(false);
+        busy->setVisible(loading && m_elapsed && !draft->isVisible());
+        busy->setRunning(loading && m_elapsed && !draft->isVisible());
         failed->setVisible(viewer->hasFailed());
     }
 
@@ -777,7 +809,7 @@ PreviewWindow::PreviewWindow(PreviewController& controller)
     : m_controller(controller)
 {
     m_stall.setSingleShot(true);
-    m_stall.setInterval(std::chrono::milliseconds(300));
+    m_stall.setInterval(std::chrono::milliseconds(100));
     // A slow decode is shown anyway, with the busy indicator.
     m_stall.onTimeout = [this] {
         if (m_pending)

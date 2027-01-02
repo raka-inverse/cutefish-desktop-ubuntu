@@ -35,5 +35,8 @@ private:
 
     cutefish::base::dbus::Connection *m_session;
     std::unique_ptr<cutefish::base::dbus::Object> m_object;
+
+    std::string m_shortcutsPortalOwner;
+    cutefish::base::dbus::NameWatch m_shortcutsPortalWatch;
     std::map<std::string, std::unique_ptr<PermissionPrompt>> m_prompts;
 };

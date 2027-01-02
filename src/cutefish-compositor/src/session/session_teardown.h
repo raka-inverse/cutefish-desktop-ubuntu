@@ -12,6 +12,7 @@
 #define CUTEFISH_SESSION_SESSION_TEARDOWN_H_
 
 #include <functional>
+#include "base/signal.h"
 
 #include <cstdint>
 
@@ -43,6 +44,8 @@ public:
     // Cancelled with the block: the modifiers that would complete it are let
     // go of behind the lock screen.
     void setWindowCycle(wm::WindowCycleController *windowCycle);
+
+    base::Signal<> portalSessionBlocked;
 
     void onSessionBlocked() override;
     void onSessionUnblocked() override;

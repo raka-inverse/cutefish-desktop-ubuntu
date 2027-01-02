@@ -159,6 +159,8 @@ public:
 
     LevelSlider *slider() const { return m_slider; }
     void setTitle(std::string title);
+    void setValueText(std::string value);
+    const std::string &valueText() const;
     void setHasDetail(bool detail);
     bool hasDetail() const { return m_hasDetail; }
     DetailChevron *chevron() const { return m_chevron; }
@@ -186,6 +188,7 @@ private:
     void updateKnob();
 
     ui::Label *m_title;
+    ui::Label *m_readout;
     DetailChevron *m_chevron;
     LevelSlider *m_slider;
     SvgIcon *m_small;

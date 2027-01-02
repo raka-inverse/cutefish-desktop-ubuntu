@@ -22,7 +22,7 @@
 namespace cutefish::shell {
 
 static constexpr const char *kFallbackIcon = "preferences-desktop-notification";
-static constexpr int kBodyLines = 4;
+static constexpr int kBodyLines = 5;
 static constexpr double kProgressHeight = 6 + 4;
 
 static double smallFontSize()

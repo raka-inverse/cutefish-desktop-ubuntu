@@ -35,6 +35,7 @@ public:
 
     LaunchpadModel &applications() { return m_applications; }
 
+    std::function<void(bool)> toggleSearch;
     std::function<void()> showWindow;
     std::function<void()> hideWindow;
 

@@ -777,8 +777,16 @@ protected:
         // embedded host draws the glass, tint included, into blurRect().
         if (Application::instance()->platform() == Application::Platform::Embedded && EmbeddedWindow::host())
             return;
-        if (m_glass.update(*window()))
+        if (window()->backgroundGlassAvailable()) {
+            if (m_menuDark != theme.darkMode) {
+                auto material=popupGlass(theme.darkMode);
+                material.tintAlpha=theme.darkMode ? 0.42 : 0.50;
+                material.blurSigma=12;
+                window()->setBackgroundGlass(material);
+                m_menuDark=theme.darkMode;
+            }
             return;
+        }
         // Without the compositor's blur: opaque, in the window radius.
         if (isShaped())
             painter.fillPath(shape().path(), theme.secondBackground);
@@ -833,7 +841,7 @@ private:
     Rows* m_rows = nullptr;
     ScrollIndicator* m_indicator = nullptr;
     double m_arrowPosition = 0;
-    PopupGlass m_glass;
+    std::optional<bool> m_menuDark;
 };
 
 Menu::Menu() = default;

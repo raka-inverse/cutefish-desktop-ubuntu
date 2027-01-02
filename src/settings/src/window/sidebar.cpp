@@ -456,7 +456,7 @@ void Sidebar::updateResults()
     if (searching) {
         const std::vector<std::string> words = queryWords(m_search->text());
         for (const PageInfo* entry : m_entries) {
-            if (matches(words, {tr(entry->title.c_str()), tr(entry->keywords.c_str())}))
+            if (matches(words, {tr(entry->title.c_str()), tr(entry->keywords.c_str()), entry->title, entry->keywords}))
                 results.push_back({entry, entry});
             for (const PageInfo& sub : pages()) {
                 if (sub.parentId != entry->id

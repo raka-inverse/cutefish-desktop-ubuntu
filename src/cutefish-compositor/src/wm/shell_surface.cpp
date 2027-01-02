@@ -800,6 +800,7 @@ void ShellSurface::mapToplevel()
     init.title = m_title;
     init.applicationId = m_applicationId;
     init.processId = m_processId;
+    init.verifiedClientPid = m_verifiedClientPid;
     init.decorated = decorationMode() == DecorationMode::ServerSide;
     init.minimumSize = m_minimumSize.isEmpty() ? base::Size(1, 1) : m_minimumSize;
     init.maximumSize = m_maximumSize;

@@ -30,6 +30,7 @@ if(BUILD_TESTING)
 endif()
 
 find_package(PkgConfig REQUIRED)
+pkg_check_modules(PortalSystemd REQUIRED IMPORTED_TARGET libsystemd)
 find_package(CutefishToolkit REQUIRED)
 pkg_check_modules(TitleText REQUIRED IMPORTED_TARGET harfbuzz freetype2 fontconfig icu-uc icu-i18n)
 pkg_check_modules(WaylandServer REQUIRED IMPORTED_TARGET wayland-server>=1.23)
@@ -676,6 +677,7 @@ add_library(cutefish-accelerators STATIC
 )
 target_include_directories(cutefish-accelerators PUBLIC src)
 target_link_libraries(cutefish-accelerators PUBLIC cutefish-wm cutefish-session cutefish-input-dbus PkgConfig::Xkbcommon)
+target_link_libraries(cutefish-accelerators PRIVATE PkgConfig::PortalSystemd)
 set_target_properties(cutefish-accelerators PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(cutefish-wayland-shell STATIC

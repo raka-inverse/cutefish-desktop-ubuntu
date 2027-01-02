@@ -70,8 +70,11 @@ void ShortcutsInhibition::update()
         return;
     if (auto *previous = std::exchange(m_active, active))
         previous->onInhibitorDeactivated();
-    if (m_active)
-        m_active->onInhibitorActivated();
+    if (m_active) {
+        inhibitorActivated();
+        if (m_active)
+            m_active->onInhibitorActivated();
+    }
 }
 
 bool ShortcutsInhibition::breakByUserAction()

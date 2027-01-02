@@ -126,9 +126,9 @@ void ProcessManager::start()
         return;
     m_started = true;
 
-    m_waylandSocket = environmentValue("WAYLAND_DISPLAY", "cutefish-0");
+    m_waylandSocket = environmentValue("WAYLAND_DISPLAY", "wayland-0");
     const std::string runtimeDir = environmentValue("XDG_RUNTIME_DIR", "/tmp");
-    m_controlSocket = runtimeDir + '/' + m_waylandSocket + "-shell.control";
+    m_controlSocket = runtimeDir + "/cutefish-" + m_waylandSocket + "-shell.control";
 
     unsetenv("DISPLAY");
     unsetenv("XAUTHORITY");

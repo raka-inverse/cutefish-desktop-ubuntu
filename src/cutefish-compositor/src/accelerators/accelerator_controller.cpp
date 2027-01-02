@@ -78,6 +78,36 @@ bool AcceleratorController::process(const Accelerator &accelerator)
     return m_manager.process(accelerator);
 }
 
+bool AcceleratorController::sameAppCycleAllowed() const
+{
+    return acceleratorProcessingRestriction(
+               AcceleratorAction::CycleForwardMru)
+           == Restriction::None;
+}
+
+bool AcceleratorController::portalShortcutsAllowed() const
+{
+    if (m_preventProcessing)
+        return false;
+
+    if (!m_context.session || m_context.session->isBlocked())
+        return false;
+
+    if (!m_context.windowManager)
+        return false;
+
+    if (m_context.windowManager->overview()->capturesInput())
+        return false;
+
+    return true;
+}
+
+bool AcceleratorController::hasDesktopShortcut(
+        const Accelerator &accelerator) const
+{
+    return m_manager.isRegistered(accelerator);
+}
+
 bool AcceleratorController::isReserved(const Accelerator &accelerator) const
 {
     const AcceleratorAction *action = m_configuration->findAcceleratorAction(accelerator);
@@ -161,6 +191,8 @@ bool AcceleratorController::canPerformAction(AcceleratorAction action,
         return commands::canMoveActiveWindowBetweenDisplays(m_context);
     case AcceleratorAction::ToggleAppList:
         return canHandleToggleAppList(accelerator, m_launchpadStateMachine);
+    case AcceleratorAction::ToggleCutefishSearch:
+        return m_context.delegate != nullptr;
     case AcceleratorAction::WindowCycleSnapLeft:
     case AcceleratorAction::WindowCycleSnapRight:
         return commands::canWindowSnap(m_context);
@@ -245,6 +277,9 @@ void AcceleratorController::performAction(AcceleratorAction action, const Accele
         break;
     case AcceleratorAction::ToggleAppList:
         commands::toggleAppList(m_context);
+        break;
+    case AcceleratorAction::ToggleCutefishSearch:
+        if (m_context.delegate) m_context.delegate->toggleSearch();
         break;
     case AcceleratorAction::ToggleFullscreen:
         commands::toggleFullscreen(m_context);

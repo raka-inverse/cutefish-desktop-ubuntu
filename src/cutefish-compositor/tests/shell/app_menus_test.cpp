@@ -26,6 +26,7 @@
 #include "scene/node.h"
 #include "scene/scene.h"
 #include "shell/menubar/app_menus_view.h"
+#include "shell/menubar/menu_row_fit.h"
 #include "shell/shell.h"
 #include "shell/shell_data.h"
 #include "shell/shell_host.h"
@@ -253,11 +254,14 @@ public:
         return host;
     }
 
+    void setSlotWidth(double width) { slotWidth = width; root->requestLayout(); }
+
     bool lightContents() const override { return light; }
 
     std::unique_ptr<shell::ShellWindow> window;
     ui::View *slot = nullptr;
     shell::MenuBarAppMenus *appMenus = nullptr;
+    double slotWidth = 1000;
     bool light = false;
     int panelCloses = 0;
     int trayCloses = 0;
@@ -276,9 +280,9 @@ private:
     protected:
         void layout() override
         {
-            m_bar->slot->setGeometry({0, 0, 1000, geometry().height});
+            m_bar->slot->setGeometry({0, 0, m_bar->slotWidth, geometry().height});
             if (m_bar->appMenus)
-                m_bar->appMenus->setGeometry({0, 0, 1000, geometry().height});
+                m_bar->appMenus->setGeometry({0, 0, m_bar->slotWidth, geometry().height});
         }
 
         void pointerPress(const ui::PointerEvent &) override
@@ -1106,4 +1110,61 @@ TEST_F(AppMenusTest, AnOpenSubmenuStaysOpenWhenOpeningItRenumbersTheMenus)
     EXPECT_FALSE(exporter.called("Event 1 closed"));
     EXPECT_FALSE(exporter.called("Event 10 closed"));
     EXPECT_EQ(1, toolbarsOpened);
+}
+
+TEST(MenuRowFit, ReservesMoreOnlyWhenNeeded)
+{
+    const std::vector<double> widths{46, 80, 45, 50};
+    using shell::fitMenuRows;
+    const auto all = fitMenuRows(widths, 221, 50);
+    EXPECT_EQ(4u, all.visible);
+    EXPECT_FALSE(all.overflow);
+    const auto compact = fitMenuRows(widths, 180, 50);
+    EXPECT_EQ(2u, compact.visible);
+    EXPECT_TRUE(compact.overflow);
+    const auto onlyMore = fitMenuRows(widths, 80, 50);
+    EXPECT_EQ(0u, onlyMore.visible);
+    EXPECT_TRUE(onlyMore.overflow);
+    const auto onlySystem = fitMenuRows(widths, 46, 50);
+    EXPECT_EQ(1u, onlySystem.visible);
+    EXPECT_FALSE(onlySystem.overflow);
+}
+
+TEST_F(AppMenusTest, NarrowBarExposesHiddenMenusThroughMore)
+{
+    const auto desktop = showDesktop(desktopMenus());
+    ASSERT_EQ(4u, view->model().count());
+    ASSERT_FALSE(view->overflowEntry()->isVisible());
+    bar->setSlotWidth(130);
+    frame();
+    ASSERT_TRUE(view->overflowEntry()->isVisible());
+    ASSERT_TRUE(view->entry(0)->isVisible());
+    ASSERT_FALSE(view->entry(3)->isVisible());
+    const auto more = view->overflowEntry()->geometry();
+    EXPECT_LE(more.x + more.width, 130);
+    size_t firstHidden = 0;
+    while (firstHidden < view->model().count() && view->entry(firstHidden)->isVisible())
+        ++firstHidden;
+    ASSERT_LT(firstHidden, view->model().count());
+    click(more.x + more.width / 2, 16);
+    EXPECT_TRUE(view->overflowEntry()->isChecked());
+    chooseFirstRow();
+    EXPECT_EQ(int(firstHidden), view->currentIndex());
+    ASSERT_NE(nullptr, view->openMenu());
+    EXPECT_TRUE(view->openMenu()->isOpen());
+    EXPECT_TRUE(view->overflowEntry()->isChecked());
+    key(KEY_ESC);
+    EXPECT_FALSE(view->overflowEntry()->isChecked());
+
+    // An exported activation/keyboard request for a hidden title uses the
+    // overflow anchor rather than an off-screen view.
+    view->open(3, true);
+    frame();
+    ASSERT_EQ(3, view->currentIndex());
+    EXPECT_TRUE(view->overflowEntry()->isChecked());
+    bar->setSlotWidth(1000);
+    frame();
+    EXPECT_FALSE(view->overflowEntry()->isVisible());
+    EXPECT_TRUE(view->entry(3)->isVisible());
+    EXPECT_EQ(-1, view->currentIndex());
 }

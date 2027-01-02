@@ -156,7 +156,7 @@ private:
         if (thumbnailShown) {
             m_thumbnailTint->setGeometry(m_thumbnail->geometry());
             m_thumbnailTint->setRadius(m_thumbnail->geometry().height * 0.1);
-            m_thumbnailTint->setOpacity(0.5 * (m_hidden ? 0.5 : 1.0));
+            m_thumbnailTint->setOpacity(0.5 * ((m_hidden || m_cut) ? 0.5 : 1.0));
         }
     }
 
@@ -183,7 +183,7 @@ FolderGridView::FolderGridView(FolderModel& model)
     : IconGridView(model)
 {
     setName("FolderGridView");
-    m_iconSize = Preferences::instance().gridIconSize();
+    m_iconSize = Preferences::instance().optionsFor(model.url()).iconSize;
     updateMetrics();
 }
 
@@ -198,11 +198,20 @@ void FolderGridView::setIconSize(double size)
 {
     if (m_iconSize == size || m_arrangement)
         return;
-    m_iconSize = size;
-    Preferences::instance().setGridIconSize(size);
-    requestLayout();
+    auto& preferences = Preferences::instance();
+    auto options = preferences.optionsFor(model().url());
+    options.iconSize = size;
+    preferences.setOptions(model().url(), options);
+    applyIconSize(size);
 }
 
+void FolderGridView::applyIconSize(double size)
+{
+    if (m_arrangement || m_iconSize == size) return;
+    m_iconSize = size;
+    requestLayout();
+    requestPaint();
+}
 void FolderGridView::increaseIconSize()
 {
     const double maximum = Preferences::instance().maximumIconSize();
@@ -221,7 +230,7 @@ void FolderGridView::setArrangement(std::shared_ptr<const ArrangedFolder> arrang
         return;
     m_arrangement = std::move(arrangement);
     m_iconSize = m_arrangement && m_arrangement->layout.iconSize > 0 ? m_arrangement->layout.iconSize
-                                                                      : Preferences::instance().gridIconSize();
+                                                                      : Preferences::instance().optionsFor(model().url()).iconSize;
     m_arrangedCells.clear();
     recycleItems([](int) { return false; });
     requestLayout();

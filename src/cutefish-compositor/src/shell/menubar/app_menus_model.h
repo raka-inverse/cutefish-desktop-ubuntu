@@ -32,6 +32,7 @@ class AppMenuRegistrar;
 class MenuPopup;
 class PowerActions;
 class Shell;
+class SystemMenuActions;
 
 class AppMenusModel
 {
@@ -64,6 +65,7 @@ public:
     size_t count() const { return m_rows.size(); }
 
     bool hasMenu(size_t row) const;
+    bool rowEnabled(size_t row) const;
     // Null for a plain action; made on first use and kept until the bar
     // switches.
     ui::Menu *menuAt(size_t row);
@@ -105,6 +107,7 @@ private:
     Shell *m_shell;
     PowerActions *m_power;
     std::unique_ptr<ApplicationMenu> m_applicationMenu;
+    std::unique_ptr<SystemMenuActions> m_systemActions;
     bool m_desktop = false;
 
     std::shared_ptr<compositor::MenuModel> m_desktopMainMenu;

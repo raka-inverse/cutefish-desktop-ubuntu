@@ -666,7 +666,16 @@ void DockIcon::paint(ui::Painter &painter)
     if (m_dragHidden)
         return;
     if (isDotShown() && m_dotRect.width > 0) {
-        painter.drawSmoothRectangle(m_dotRect, m_dotRect.width / 2, ui::Theme::current().text);
+        // A thin contrasting halo keeps the running marker readable even
+        // when a clear Dock crosses wallpaper of the same colour as its dot.
+        const ui::Theme &theme = ui::Theme::current();
+        const double halo = std::clamp(m_dotRect.width * 0.2, 0.5, 1.0);
+        const ui::RectF outline {m_dotRect.x - halo, m_dotRect.y - halo,
+                                 m_dotRect.width + 2 * halo, m_dotRect.height + 2 * halo};
+        const ui::Color contrast = theme.darkMode ? ui::Color {0, 0, 0, 170}
+                                                  : ui::Color {255, 255, 255, 190};
+        painter.drawSmoothRectangle(outline, outline.width / 2, contrast);
+        painter.drawSmoothRectangle(m_dotRect, m_dotRect.width / 2, theme.text);
     }
 }
 

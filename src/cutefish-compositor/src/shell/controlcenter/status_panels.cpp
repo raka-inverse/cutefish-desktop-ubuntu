@@ -7,6 +7,7 @@
 
 #include "base/i18n.h"
 #include "shell/controlcenter/level_slider.h"
+#include "shell/controlcenter/level_reading.h"
 #include "shell/controlcenter/panel_style.h"
 #include "shell/controlcenter/status_panel.h"
 #include "shell/controlcenter/tiles.h"
@@ -273,6 +274,7 @@ VolumePanel::VolumePanel(ControlCenterServices &services)
     m_slider->onMoved = [this](double value) {
         if (!this->services().hasSink())
             return;
+        setTitleDetail(value == 0 ? tr("Muted") : std::to_string(int(std::lround(value * 100))) + "%");
         this->services().setVolume(value);
         this->services().setMuted(value == 0);
     };
@@ -306,8 +308,12 @@ void VolumePanel::refresh()
     const bool sink = services.hasSink();
     m_noOutput->setVisible(!sink);
     m_slider->setVisible(sink);
-    m_slider->setValue(sink ? services.volume() : 0);
-    m_slider->setIcon(panel::artwork(volumeIconName(sink, services.volume()), false));
+    const bool muted = sink && services.muted();
+    const auto reading = audioLevelReading(sink, muted, services.volume());
+    m_slider->setValue(reading.slider);
+    m_slider->setIcon(panel::artwork(volumeIconName(sink, reading.audible), false));
+    if (!m_slider->isPressed())
+        setTitleDetail(!sink ? std::string() : muted ? tr("Muted") : std::to_string(reading.percent) + "%");
     if (m_low) {
         m_low->setVisible(sink);
         m_high->setVisible(sink);

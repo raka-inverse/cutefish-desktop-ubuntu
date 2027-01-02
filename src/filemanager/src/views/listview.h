@@ -19,6 +19,7 @@ struct ListColumns
 {
     double availableWidth = 0;
     bool trash = false;
+    int shown = 7;
     double originWidth = 200;
     double dateWidth = 180;
     double sizeWidth = 96;
@@ -58,6 +59,7 @@ public:
     double headerHeight() const override;
     const ListColumns& columns() const { return m_columns; }
     void sortBy(int mode);
+    void setVisibleColumns(int mask);
     void setColumnWidth(int column, double width, bool save);
 
     void revealIndex(int index) override;

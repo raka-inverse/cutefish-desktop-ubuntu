@@ -68,7 +68,7 @@ target_link_libraries(portal-core PUBLIC Cutefish::ToolkitBase PkgConfig::System
     PRIVATE PkgConfig::PipeWire PkgConfig::WaylandClient PkgConfig::Gbm PkgConfig::Libdrm)
 
 add_executable(xdg-desktop-portal-cutefish src/main.cpp)
-target_link_libraries(xdg-desktop-portal-cutefish PRIVATE portal-core)
+target_link_libraries(xdg-desktop-portal-cutefish PRIVATE portal-core Cutefish::Toolkit PkgConfig::WaylandClient)
 target_compile_definitions(xdg-desktop-portal-cutefish PRIVATE
     PROJECT_VERSION="${PROJECT_VERSION}"
 )

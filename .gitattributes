@@ -10,3 +10,5 @@
 
 scripts/** text eol=lf
 packaging/** text eol=lf
+
+src/** -text

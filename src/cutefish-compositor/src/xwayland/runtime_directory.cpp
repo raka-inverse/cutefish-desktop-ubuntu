@@ -7,9 +7,25 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace cutefish::xwayland {
+
+static std::string authPath(const std::filesystem::path& dir)
+{
+    return (dir.parent_path() / ("xauth_" + dir.filename().string())).string();
+}
+
+static void cleanAuth(const std::filesystem::path& dir)
+{
+    const auto path = authPath(dir);
+    struct stat a{}, b{};
+    if (lstat(path.c_str(), &a) == 0 && S_ISREG(a.st_mode)
+            && lstat((dir / "Xauthority").c_str(), &b) == 0
+            && a.st_dev == b.st_dev && a.st_ino == b.st_ino)
+        unlink(path.c_str());
+}
 
 static void removeLeftovers(const std::string& parent)
 {
@@ -25,8 +41,10 @@ static void removeLeftovers(const std::string& parent)
         // A directory without Xauthority may belong to a compositor that has
         // created it but not locked it yet.
         if (flock(fd, LOCK_EX | LOCK_NB) == 0
-                && std::filesystem::exists(entry.path() / "Xauthority", error))
+                && std::filesystem::exists(entry.path() / "Xauthority", error)) {
+            cleanAuth(entry.path());
             std::filesystem::remove_all(entry.path(), error);
+        }
         close(fd);
     }
 }
@@ -60,6 +78,7 @@ void RuntimeDirectory::remove()
 {
     if (!m_path.empty()) {
         std::error_code error;
+        cleanAuth(m_path);
         std::filesystem::remove_all(m_path, error);
         m_path.clear();
     }

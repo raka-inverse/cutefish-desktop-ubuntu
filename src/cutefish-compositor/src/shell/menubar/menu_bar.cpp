@@ -22,8 +22,8 @@ namespace dbus = base::dbus;
 static const base::LogCategory cfMenuBar("cutefish.shell.menubar");
 
 static const char *const kControlKeys[] = {"MenuBar/ShowWiFi", "MenuBar/ShowBattery", "MenuBar/ShowSound",
-                                           "MenuBar/ShowBluetooth"};
-static constexpr bool kControlDefaults[] = {true, true, true, false};
+                                           "MenuBar/ShowBluetooth","MenuBar/ShowSearch"};
+static constexpr bool kControlDefaults[] = {true, true, true, false, true};
 static const char *const kBackgroundKey = "MenuBar/ShowBackground";
 
 namespace {
@@ -180,6 +180,7 @@ void MenuBar::setBackgroundShown(bool shown)
 
 std::optional<MenuBar::Control> MenuBar::controlFromName(const std::string &name)
 {
+    if(name=="search") return Control::Search;
     if (name == "wifi")
         return Control::WiFi;
     if (name == "battery")

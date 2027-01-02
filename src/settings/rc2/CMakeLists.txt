@@ -1,0 +1,8 @@
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(RCWEATHER REQUIRED IMPORTED_TARGET libcurl)
+foreach(app weather widgets)
+    add_executable(cutefish-${app} main.cpp)
+    target_link_libraries(cutefish-${app} PRIVATE Cutefish::Toolkit PkgConfig::RCWEATHER)
+    install(TARGETS cutefish-${app} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(FILES cutefish-${app}.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+endforeach()

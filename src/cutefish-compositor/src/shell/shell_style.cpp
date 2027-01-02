@@ -89,7 +89,11 @@ static render::GlassParams withMaterial(const GlassMaterial &material, const ren
 
 render::GlassParams componentGlass(ShellComponent component, const render::GlassParams &builtIn, bool dark)
 {
-    return withMaterial(componentStyle(component).material, builtIn, dark);
+    if (render::opaqueBackdrop()) return builtIn;
+    auto surface=builtIn;
+    surface.blurSigma=glassFixed(12.);
+    surface.tintAlpha=colorComponent(dark ? .42 : .50);
+    return withMaterial(componentStyle(component).material, surface, dark);
 }
 
 render::GlassParams moduleGlass(const render::GlassParams &builtIn, bool dark)

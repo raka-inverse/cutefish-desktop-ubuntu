@@ -127,6 +127,7 @@ void MenuPopup::rebind(int32_t id)
 
 void MenuPopup::wire(const std::shared_ptr<State> &state, ui::Menu &menu, int32_t id, bool root)
 {
+    menu.setContinuousCorners(true);
     ui::Menu *target = &menu;
     // The token lives in the menu's own closure, so it expires with the menu.
     auto alive = std::make_shared<char>(0);

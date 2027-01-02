@@ -16,6 +16,7 @@
 #include <vector>
 
 namespace cutefish::ui {
+class SidebarDivider;
 class HeaderBackdrop;
 class Label;
 }
@@ -26,6 +27,7 @@ class FolderModel;
 class FolderModelHost;
 class FolderView;
 class PreviewClient;
+class FileSummary;
 struct ArrangedFolder;
 
 // One tab's folder, its model and its grid or list view,
@@ -66,6 +68,9 @@ public:
     // The text in the language of now; the view, its scroll position and
     // an open rename stay.
     void retranslate();
+    int viewMethod() const { return wantedViewMethod(); }
+    void setViewMethod(int mode);
+    void refreshExtras();
 
     std::function<void(const std::string& url)> onOpenInNewTab;
     std::function<void()> onCloseRequested;
@@ -85,6 +90,8 @@ protected:
 private:
     void watchFolder();
     void createView();
+    void applyViewOptions();
+    void updateColumns();
     // The grid for an arranged folder, else the preference's view.
     int wantedViewMethod() const;
     void loadArrangement();
@@ -94,11 +101,28 @@ private:
     std::unique_ptr<FolderModel> m_model;
     std::unique_ptr<PreviewClient> m_preview;
     FolderView* m_view = nullptr;
+    FileSummary* m_summary = nullptr;
+    ui::View* m_galleryDivider = nullptr;
+    double m_galleryFraction = .66;
+    std::shared_ptr<FolderModel> m_parentModel;
+    FolderView* m_parentView = nullptr;
+    std::string m_columnParent;
+    struct Ancestor {
+        std::shared_ptr<FolderModel> model;
+        FolderView* view;
+        ui::SidebarDivider* divider;
+        double width = 220;
+    };
+    std::vector<Ancestor> m_chain;
+    ui::View* m_track = nullptr;
+    double m_shift = 0;
+    bool m_panHorizontal = false;
     ui::HeaderBackdrop* m_backdrop = nullptr;
     ui::Label* m_noResults;
     class SearchPathStrip* m_pathStrip = nullptr;
     double m_headerHeight = 0;
     int m_viewMethod = -1;
+    bool m_extensions = true;
     double m_pendingViewPosition = NAN;
     std::shared_ptr<const ArrangedFolder> m_arrangement;
     // The folder whose arrangement was looked for.

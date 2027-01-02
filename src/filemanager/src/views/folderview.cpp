@@ -20,6 +20,9 @@
 #include "ui/scroll_bar.h"
 #include "ui/theme.h"
 #include "ui/window.h"
+#include "ui/dialog_window.h"
+#include "core/preferences.h"
+#include "base/i18n.h"
 
 #include <algorithm>
 #include <cmath>
@@ -132,6 +135,7 @@ FolderView::FolderView(FolderModel& model)
     m_content->setName("content");
     setClipsChildren(true);
 
+    m_subscriptions.push_back(model.cutChanged.connect([this] { updateItems(); }));
     m_subscriptions.push_back(model.selectionChanged.connect([this] {
         stateChanged();
     }));
@@ -162,6 +166,7 @@ FolderView::FolderView(FolderModel& model)
         // The model's current item, such as a folder just made, is the one renamed.
         if (const int row = m_model.currentIndex(); row >= 0 && m_model.isSelected(row))
             setCurrentIndex(indexOfRow(row));
+        if (m_pendingReveal>=0 && !m_model.isDesktop()) forceLayout();
         rename();
     }));
 }
@@ -310,8 +315,31 @@ void FolderView::rename()
     const int index = m_currentIndex;
     // The row moves if files come or go while the name is typed.
     m_editor->onSubmitted = [this, url = item->url](const std::string& name) {
-        if (const int current = m_model.rowForUrl(url); current >= 0)
-            m_model.rename(current, name);
+        const int current = m_model.rowForUrl(url);
+        const auto file = current >= 0 ? m_model.item(current) : FileItemPtr{};
+        if (!file) return;
+        const auto extension=[](const std::string& value) {
+            const auto dot=value.rfind('.');
+            return dot!=std::string::npos && dot>0 ? value.substr(dot) : std::string();
+        };
+        if (!file->isDir && Preferences::instance().warnExtension() && window() &&
+            extension(name) != extension(file->name)) {
+            if (m_extensionDialog) return;
+            m_extensionDialog=std::make_unique<ui::ConfirmDialog>(window(),
+                cutefish::i18n::tr("Change file extension?"),
+                cutefish::i18n::tr("Changing the extension can change how the file opens."));
+            m_extensionDialog->setConfirmText(cutefish::i18n::tr("Change Extension"));
+            auto finish=[this] {
+                std::shared_ptr<ui::ConfirmDialog> gone(std::move(m_extensionDialog));
+                base::EventLoop::current()->post([gone]{});
+            };
+            m_extensionDialog->onAccepted=[this,url,name,finish] {
+                if (const int row=m_model.rowForUrl(url); row>=0) m_model.rename(row,name);
+                finish();
+            };
+            m_extensionDialog->onRejected=finish;
+            m_extensionDialog->show();
+        } else m_model.rename(current,name);
     };
     m_editor->onFinished = [this, index] {
         RenameEditor* editor = m_editor;
@@ -423,6 +451,7 @@ void FolderView::openContextMenu(ui::PointF view)
 void FolderView::pointerPressed(const ui::PointerEvent& event)
 {
     const ui::PointF view = fromContent(event.position);
+    m_model.resetPrefix();
     m_content->setFocus(ui::FocusReason::Mouse);
 
     if (m_editor && !m_editor->commit())
@@ -484,6 +513,8 @@ void FolderView::pointerPressed(const ui::PointerEvent& event)
     }
 
     if (event.clickCount == 2 && event.button == ui::MouseButton::Left && m_pressedIndex >= 0) {
+        if (onAlternateActivation && onAlternateActivation(rowOf(m_pressedIndex),event.modifiers))
+            return;
         if (onActivated)
             onActivated(rowOf(m_pressedIndex));
         else
@@ -540,7 +571,14 @@ void FolderView::pointerReleased(const ui::PointerEvent& event)
         m_model.clearSelection();
         m_model.setSelected(rowOf(m_pressedIndex));
     }
+    const int clicked = m_pressedIndex >= 0 && !m_rubberBand && !m_model.dragging() &&
+        event.button == ui::MouseButton::Left && event.modifiers == ui::NoModifier && event.clickCount == 1
+        ? rowOf(m_pressedIndex) : -1;
     pressCanceled();
+    if (clicked >= 0 && onFolderClick) {
+        auto callback = onFolderClick;
+        callback(clicked);
+    }
 }
 
 void FolderView::clearPressState()
@@ -898,6 +936,7 @@ bool FolderView::keyPress(const ui::KeyEvent& event)
     if (onKeyPressed && onKeyPressed(event))
         return true;
     if (event.key == ui::key::Escape && !m_editor) {
+        m_model.cancelCut();
         m_model.clearSelection();
         return false;
     }

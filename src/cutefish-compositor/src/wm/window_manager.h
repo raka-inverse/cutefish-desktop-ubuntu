@@ -83,6 +83,7 @@ struct WindowInit {
     std::string title;
     std::string applicationId;
     int64_t processId = 0;
+    bool verifiedClientPid = false;
     bool decorated = false;
     base::Size minimumSize {1, 1};
     base::Size maximumSize;

@@ -138,6 +138,8 @@ add_library(fm-ui STATIC
     src/views/completionpopup.cpp
     src/views/foldermenu.cpp
     src/views/folderpage.cpp
+    src/views/browserextras.cpp
+    src/views/browseroptions.cpp
     src/views/folderview.cpp
     src/views/folderwindow.cpp
     src/views/gridview.cpp

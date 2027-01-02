@@ -1,3 +1,4 @@
+#include "base/file_watcher.h"
 // SPDX-FileCopyrightText: 2026 Reion Wong <reionwong@gmail.com>
 // SPDX-License-Identifier: BSD-3-Clause
 
@@ -27,6 +28,7 @@
 #include "ui/window.h"
 
 #include <cmath>
+#include "rcwidgets.h"
 
 using cutefish::i18n::tr;
 
@@ -56,6 +58,90 @@ public:
     {
     }
 
+    std::array<DesktopTile*,12> tiles{};
+    base::Timer poll,weatherFrames;
+    base::FileWatch changes;
+    std::string mask;
+    void glass(){
+        if(!window())return;
+        ui::Path shape;std::ostringstream signature;
+        double x=1e6,y=1e6,right=0,bottom=0;
+        for(auto *tile:tiles)if(tile&&tile->isVisible()){
+            auto r=tile->geometry();shape.addRoundedRect(r,24,24);
+            x=std::min(x,r.x);y=std::min(y,r.y);right=std::max(right,r.right());bottom=std::max(bottom,r.bottom());
+            signature<<r.x<<","<<r.y<<","<<r.width<<","<<r.height<<";";
+        }
+        if(mask==signature.str())return;
+        mask=signature.str();
+        window()->setBackgroundBlur(mask.empty()?ui::RectF{}:ui::RectF{x,y,right-x,bottom-y},0);
+        window()->setBackgroundBlurShape(shape);
+        ui::GlassMaterial mat;mat.blurSigma=12;mat.tintRed=.10;mat.tintGreen=.15;mat.tintBlue=.23;mat.tintAlpha=.32;mat.displacement=12;
+        if(mask.empty())window()->setBackgroundGlass(std::nullopt);
+        else window()->setBackgroundGlass(mat);
+    }
+    static std::pair<int,int> choice(const ui::DropOffer& offer){
+        for(int i=0;i<6;++i)for(int j=1;j<=3;++j)
+            if(offer.hasMimeType("application/x-cutefish-widget-"+std::to_string(i)+"-"+std::to_string(j)))return {i,j};
+        return {-1,0};
+    }
+    bool canDrop(const ui::DropOffer& o)const override{return choice(o).first>=0;}
+    uint32_t dragUpdate(const ui::DragEvent&)override{return ui::CopyAction;}
+    uint32_t drop(const ui::DragEvent& e)override{
+        if(!e.offer)return ui::NoAction;
+        auto [kind,size]=choice(*e.offer);if(kind<0)return ui::NoAction;
+        const char *names[]={"Clock","Calendar","Weather","Battery","Memory","Storage"};
+        for(int i=0;i<12;++i){
+            auto id=std::to_string(i),f=homePath()+"/.config/cutefish/rc2/widget-"+id;
+            if(std::ifstream(f))continue;
+            std::remove((f+".digital").c_str());std::remove((f+".follow").c_str());
+            base::file::writeAtomically(f+".size",std::to_string(size));
+            base::file::writeAtomically(f+".xy",std::to_string(e.position.x-80)+" "+std::to_string(e.position.y-70));
+            if(!base::file::writeAtomically(f,names[kind]))return ui::NoAction;
+            if(kind==2)base::Process::startDetached("cutefish-weather",{id});
+            return ui::CopyAction;
+        }
+        return ui::NoAction;
+    }
+    void updateTiles(){
+        bool any=false;
+        for(auto* tile:tiles){tile->sync();any|=tile->configured();}
+        glass();
+        bool animate=false;
+        for(auto *tile:tiles)animate|=tile->animated();
+        if(animate&&!weatherFrames.isActive())weatherFrames.start();
+        if(!animate)weatherFrames.stop();
+        if(!any && changes.isActive())poll.stop();
+        else if(!poll.isActive())poll.start();
+    }
+    void startTiles(){
+        for(int i=0;i<12;++i)tiles[i]=addChild<DesktopTile>(i);
+        for(auto *tile:tiles){
+            tile->changed=[this]{glass();};
+            tile->blocked=[this,tile](ui::RectF a){
+                auto overlaps=[a](ui::RectF b){return a.x<b.right()+6&&a.right()+6>b.x&&a.y<b.bottom()+6&&a.bottom()+6>b.y;};
+                for(auto *other:tiles)if(other!=tile&&other->isVisible()&&overlaps(other->geometry()))return true;
+                auto *grid=m_desktop->m_view;
+                if(grid && grid->columns()>0 && grid->rows()>0){
+                    for(int i=0;i<m_desktop->model().count();++i){
+                        int cell=grid->positioner().cellOfRow(i);
+                        if(cell>=0&&overlaps(grid->cellRect(cell)))return true;
+                    }
+                }
+                return false;
+            };
+        }
+        weatherFrames.setInterval(std::chrono::milliseconds(100));
+        weatherFrames.onTimeout=[this]{
+            for(auto *tile:tiles)if(tile->animated())tile->requestPaint();
+        };
+        poll.setInterval(std::chrono::milliseconds(2500));
+        poll.onTimeout=[this]{updateTiles();};
+        std::error_code ec;
+        auto dir=homePath()+"/.config/cutefish/rc2";
+        std::filesystem::create_directories(dir,ec);
+        changes=base::FileWatch::directory(dir,[this](const std::string&){updateTiles();});
+        updateTiles();
+    }
     bool acceptsPointer() const override { return true; }
 
 protected:
@@ -63,6 +149,8 @@ protected:
     {
         if (m_desktop->m_view)
             m_desktop->m_view->setGeometry(localRect());
+        for(auto* tile:tiles)if(tile && tile->isVisible())tile->restore();
+        glass();
     }
 
 private:
@@ -88,6 +176,7 @@ DesktopWindow::DesktopWindow(ui::TrustedConnection* connection, FileManagerHost&
     auto view = std::make_unique<DesktopGridView>(model);
     m_view = view.get();
     m_root->addChild(std::move(view));
+    static_cast<DesktopRoot*>(m_root)->startTiles();
 
     base::Settings settings(settingsPath());
     m_view->setMaximumIconSize(double(settings.intValue("Desktop/maximumIconSize", 256)));
@@ -358,6 +447,10 @@ void DesktopWindow::updateMainMenu()
 void DesktopWindow::showContextMenu(ui::PointF position)
 {
     m_menu = createFolderMenu(*m_model);
+    if(!m_model->hasSelection()){
+        m_menu->addSeparator();
+        m_menu->addItem(tr("Edit Widgets…"),[]{base::Process::startDetached("cutefish-widgets");});
+    }
     m_menu->popup(m_window.get(), position);
 }
 

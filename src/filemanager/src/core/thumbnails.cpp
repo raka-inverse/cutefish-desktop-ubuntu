@@ -10,6 +10,7 @@
 #include "cutefish/files/thumbnails/thumbnail_cache.h"
 
 #include <deque>
+#include <algorithm>
 #include <map>
 #include <tuple>
 
@@ -152,12 +153,18 @@ base::Subscription load(const std::string& path, int64_t modified, int width, in
     }
 
     auto [request, added] = c.waiting.try_emplace(key);
+    // Selected previews get priority over pending background list work.
     if (added) {
-        c.queued.push_back(key);
+        if (width==768 && height==768) c.queued.push_front(key);
+        else c.queued.push_back(key);
         if (!c.scheduled) {
             c.scheduled = true;
             base::EventLoop::current()->post(dispatch);
         }
+    }
+    if (!added && width==96 && height==96) {
+        auto it=std::find_if(c.queued.begin(),c.queued.end(),[&](const Key& k){return k.tie()==key.tie();});
+        if(it!=c.queued.end())std::rotate(c.queued.begin(),it,it+1);
     }
     return request->second.connect(std::move(done));
 }

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Cutefish Widgets
+Icon=preferences-desktop
+Exec=cutefish-widgets
+Terminal=false
+Categories=Utility;

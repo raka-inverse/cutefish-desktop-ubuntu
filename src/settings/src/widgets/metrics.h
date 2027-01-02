@@ -18,14 +18,14 @@ inline constexpr double l = 16;
 inline constexpr double xl = 24;
 inline constexpr double xxl = 32;
 
-inline constexpr double headerTitlePointSize = 10;
+inline constexpr double headerTitlePointSize = 11;
 
 // Page: the scroll area's margins and the rhythm between its sections.
 inline constexpr double pageMargin = xl;
 // Below the floating window header, which already has its own air.
 inline constexpr double pageTopMargin = m;
 inline constexpr double sidebarTopMargin = s;
-inline constexpr double sectionSpacing = xl;
+inline constexpr double sectionSpacing = 20;
 // Between a section's card and its label or footnote: tight, so the text
 // reads as belonging to that card and not to the neighbouring section.
 inline constexpr double sectionLabelSpacing = s;
@@ -37,7 +37,7 @@ inline constexpr double cardVerticalPadding = m;
 inline constexpr double cardSpacing = m;
 
 // Row inside a card.
-inline constexpr double rowHeight = 40;
+inline constexpr double rowHeight = 44;
 inline constexpr double rowVerticalPadding = s;
 // For a row holding a slider or another control taller than a switch: the
 // extra height keeps the control from crowding the row's edges.
@@ -61,7 +61,7 @@ inline constexpr double formRowSpacing = l;
 
 // Sidebar.
 // The default width, which is also the widest a drag makes the sidebar.
-inline constexpr double sidebarWidth = 216;
+inline constexpr double sidebarWidth = 238;
 inline constexpr double sidebarMinimumWidth = 180;
 inline constexpr double sidebarMargin = m;
 inline constexpr double sidebarItemHeight = 34;

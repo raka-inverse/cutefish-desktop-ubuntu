@@ -1,0 +1,24 @@
+component	commit	license_or_notice_files	review
+icons	e8cd78d458b1405aa50afa1074c360eed7d7faf5	src/icons/LICENSE	PENDING
+wallpapers	d0e37fb7e9a6498b0d5f31c51a7df3facbae15c9	src/wallpapers/LICENSE	PENDING
+cutefish-toolkit	b7f50cfaec9c6a78c5591e34afbeadcead5c2765	src/cutefish-toolkit/LICENSE	PENDING
+cutefish-framework	9c61873bfd63350b4d37955f367f7a102866e289	src/cutefish-framework/LICENSE	PENDING
+cutefish-core	31b1b39fc8a85874795791023515979e5b870ffa	src/cutefish-core/LICENSE	PENDING
+cutefish-compositor	c40fd8aa4848be5626aad47bddfb8fd854c7e495	src/cutefish-compositor/LICENSE;src/cutefish-compositor/LICENSE.apsl;src/cutefish-compositor/LICENSE.chromium;src/cutefish-compositor/LICENSE.sommelier	PENDING
+filemanager	1e7ae30256493f5b398dc06b18c49336b6e6d0b1	src/filemanager/LICENSE	PENDING
+settings	2b1163e93278c86ee4ae0370ab0e06dfc084d42d	src/settings/LICENSE;src/settings/src/pages/about/licensespage.cpp	PENDING
+xdg-desktop-portal-cutefish	00b5828a55b5f103cfbe84dc91ee7011c965b1bb	src/xdg-desktop-portal-cutefish/LICENSE	PENDING
+terminal	07cd9ab3a420d1daf87c2c00f6d4d7ba95359926	src/terminal/LICENSE	PENDING
+qt-plugins	cd204c6691456d5badbf57ffe03d4f03e7f368cd	src/qt-plugins/LICENSE	PENDING
+packaging	597dad13e6f440ed2a7e6f9cc27505543a803ced	src/packaging/debian/calculator/debian/copyright;src/packaging/debian/calendar/debian/copyright;src/packaging/debian/clock/debian/copyright;src/packaging/debian/cutefish-compositor/debian/copyright;src/packaging/debian/cutefish-computer-use/debian/copyright;src/packaging/debian/cutefish-core/debian/copyright;src/packaging/debian/cutefish-desktop/debian/copyright;src/packaging/debian/cutefish-dm/debian/copyright;src/packaging/debian/cutefish-framework/debian/copyright;src/packaging/debian/cutefish-ghostty-vt/debian/copyright;src/packaging/debian/cutefish-installer/debian/copyright;src/packaging/debian/cutefish-toolkit/debian/copyright;src/packaging/debian/cutefish-webkit/debian/copyright;src/packaging/debian/disk-utility/debian/copyright;src/packaging/debian/filemanager/debian/copyright;src/packaging/debian/icons/debian/copyright;src/packaging/debian/plymouth-theme/debian/copyright;src/packaging/debian/preview/debian/copyright;src/packaging/debian/qt-plugins/debian/copyright;src/packaging/debian/settings/debian/copyright;src/packaging/debian/system-monitor/debian/copyright;src/packaging/debian/terminal/debian/copyright;src/packaging/debian/text-editor/debian/copyright;src/packaging/debian/video-player/debian/copyright;src/packaging/debian/wallpapers/debian/copyright;src/packaging/debian/xdg-desktop-portal-cutefish/debian/copyright	PENDING
+calculator	64108a808b11a234a04659680d50d75433e0e6fc	src/calculator/LICENSE	PENDING
+calendar	8a61133b670160ec7247908455305533ff6d268a	src/calendar/LICENSE	PENDING
+clock	1c19161b022875a6d1029b365e934e8fd3245286	src/clock/LICENSE	PENDING
+cutefish-dm	4e6adca9208b4ee2a5136ce654fdf9b10a9259ae	src/cutefish-dm/LICENSE	PENDING
+disk-utility	130a2a8ef0c216615308adfc87f0f5a53c25986a	src/disk-utility/LICENSE	PENDING
+plymouth-theme	3b178f47cc7096e4199747abb977dda1fa943507		PENDING
+preview	80fbd6871b882c386d174c3f24b6f2b5a5e70b5b	src/preview/LICENSE	PENDING
+system-monitor	30991b89ad2345632716cc5d8ff7b3cb9a1e3ad1	src/system-monitor/LICENSE	PENDING
+text-editor	8761b5b90c4117fc5eb5248e9ebe0ba5b34fa4eb	src/text-editor/LICENSE	PENDING
+video-player	6d8b46a1bec13b392584b0db9b8c60d63993ed67	src/video-player/LICENSE	PENDING
+skia	ea1e651d7a105f5ca327dfd65d28957957279e2e	external archive	PENDING

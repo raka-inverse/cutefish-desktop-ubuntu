@@ -5,6 +5,7 @@
 #ifndef CUTEFISH_SHELL_MENUBAR_APP_MENUS_VIEW_H_
 #define CUTEFISH_SHELL_MENUBAR_APP_MENUS_VIEW_H_
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -47,6 +48,7 @@ public:
     ui::Menu *openMenu() const { return m_openMenu; }
     AppMenusModel &model() { return *m_model; }
     BarItem *entry(size_t index) const;
+    BarItem *overflowEntry() const;
     // Empty shows the account's colour.
     void setUserIcon(const std::string &file);
 
@@ -57,6 +59,9 @@ private:
     class Entry;
 
     void rebuildEntries();
+    void openOverflow();
+    void closeOverflow();
+    void updateChecks();
     void onMenuClosed();
     void flash(size_t row);
     void endFlash();
@@ -65,6 +70,10 @@ private:
     std::unique_ptr<AppMenusModel> m_model;
     std::unique_ptr<accounts::UserAccount> m_account;
     std::vector<Entry *> m_entries;
+    Entry *m_overflow = nullptr;
+    std::unique_ptr<ui::Menu> m_overflowMenu;
+    size_t m_visibleCount = 0;
+    uint64_t m_menuGeneration = 0;
     std::string m_userIcon;
     ui::Color m_userColor;
     int m_currentIndex = -1;

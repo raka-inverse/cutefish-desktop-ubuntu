@@ -40,6 +40,15 @@ public:
                 m_outline.moveTo(-2.5, y);
                 m_outline.lineTo(5.5, y);
             }
+        } else if (mode == Preferences::Columns) {
+            for (double x : {-6.,-2.,2.}) {
+                m_outline.moveTo(x,-5); m_outline.lineTo(x,5);
+                m_outline.lineTo(x+3,5); m_outline.lineTo(x+3,-5);m_outline.lineTo(x,-5);
+            }
+        } else if (mode == Preferences::Gallery) {
+            m_outline.moveTo(-6,-5);m_outline.lineTo(6,-5);m_outline.lineTo(6,2);
+            m_outline.lineTo(-6,2);m_outline.lineTo(-6,-5);
+            for(double x:{-6.,-2.,2.}) {m_outline.moveTo(x,5);m_outline.lineTo(x+3,5);}
         }
     }
 
@@ -98,11 +107,18 @@ ViewModeButtons::ViewModeButtons()
     m_icons->setName("iconsButton");
     m_list = addChild<ViewModeButton>(Preferences::List);
     m_list->setName("listButton");
-    m_icons->onClicked = [this] {
-        if (!m_icons->isChecked())
-            Preferences::instance().setViewMethod(Preferences::Grid);
+    m_columns = addChild<ViewModeButton>(Preferences::Columns);
+    m_columns->setName("columnButton");
+    m_gallery = addChild<ViewModeButton>(Preferences::Gallery);
+    m_gallery->setName("galleryButton");
+    auto choose = [this](int mode) {
+        if (onModeSelected) onModeSelected(mode);
+        else Preferences::instance().setViewMethod(mode);
     };
-    m_list->onClicked = [] { Preferences::instance().setViewMethod(Preferences::List); };
+    m_icons->onClicked = [choose] { choose(Preferences::Grid); };
+    m_list->onClicked = [choose] { choose(Preferences::List); };
+    m_columns->onClicked = [choose] { choose(Preferences::Columns); };
+    m_gallery->onClicked = [choose] { choose(Preferences::Gallery); };
     retranslate();
 }
 
@@ -110,19 +126,24 @@ void ViewModeButtons::retranslate()
 {
     m_icons->setToolTip(tr("as Icons"));
     m_list->setToolTip(tr("as List"));
+    m_columns->setToolTip(tr("as Columns"));
+    m_gallery->setToolTip(tr("as Gallery"));
 }
 
-void ViewModeButtons::updateMode(bool arranged)
+void ViewModeButtons::updateMode(bool arranged, int mode)
 {
-    const bool listMode = !arranged && Preferences::instance().viewMethod() == Preferences::List;
-    m_icons->setChecked(!listMode);
-    m_list->setChecked(listMode);
+    m_icons->setChecked(arranged || mode == Preferences::Grid);
+    m_list->setChecked(!arranged && mode == Preferences::List);
+    m_columns->setChecked(!arranged && mode == Preferences::Columns);
+    m_gallery->setChecked(!arranged && mode == Preferences::Gallery);
     m_list->setEnabled(!arranged);
+    m_columns->setEnabled(!arranged);
+    m_gallery->setEnabled(!arranged);
 }
 
 ui::SizeF ViewModeButtons::sizeHint() const
 {
-    return {2 * kItemWidth + 2 * kEndPadding, kHeight};
+    return {4 * kItemWidth + 2 * kEndPadding, kHeight};
 }
 
 ui::RectF ViewModeButtons::visualRect() const
@@ -134,6 +155,8 @@ void ViewModeButtons::layout()
 {
     m_icons->setGeometry({kEndPadding, 0, kItemWidth, kHeight});
     m_list->setGeometry({kEndPadding + kItemWidth, 0, kItemWidth, kHeight});
+    m_columns->setGeometry({kEndPadding + 2*kItemWidth, 0, kItemWidth, kHeight});
+    m_gallery->setGeometry({kEndPadding + 3*kItemWidth, 0, kItemWidth, kHeight});
 }
 
 void ViewModeButtons::paint(ui::Painter& painter)

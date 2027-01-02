@@ -400,6 +400,8 @@ void StatusPanelView::setRowRadius(double radius)
 
 void StatusPanelView::setTitleDetail(std::string detail)
 {
+    if (m_detail->text() == detail)
+        return;
     m_detail->setVisible(!detail.empty());
     m_detail->setText(std::move(detail));
     requestLayout();

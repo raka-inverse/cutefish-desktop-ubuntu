@@ -890,7 +890,7 @@ void xdg_wm_base_get_xdg_surface(wl_client* client, wl_resource* resource, uint3
     // task list, never a privilege check.
     pid_t pid = 0;
     wl_client_get_credentials(client, &pid, nullptr, nullptr);
-    shellSurface->setProcessId(pid);
+    shellSurface->setProcessId(pid, pid > 1);
 
     // The role itself is only taken by get_toplevel or get_popup; until then
     // the surface is an xdg_surface with nothing to show.

@@ -9,6 +9,7 @@
 #include "accelerators/accelerator_filter.h"
 
 #include <string>
+#include <linux/input-event-codes.h>
 
 #include <xkbcommon/xkbcommon.h>
 
@@ -193,6 +194,35 @@ bool AcceleratorFilter::onKey(input::Timestamp timestamp, uint32_t evdevCode, bo
         return true;
     }
 
+    // Match key-up by physical key, even after modifiers change.
+    if (m_consumedPortalKeys.contains(evdevCode)) {
+        if (!pressed) {
+            m_consumedPortalKeys.erase(evdevCode);
+            PortalShortcutRegistry::Binding binding;
+            if (m_controller->portalShortcuts().release(evdevCode, binding)
+                    && onPortalShortcut)
+                onPortalShortcut(binding, false);
+        }
+        return true;
+    }
+
+    // Consume the matching key-up even if Command was released first.
+    if (!pressed && m_consumedGrave && evdevCode == KEY_GRAVE) {
+        m_consumedGrave = false;
+        return true;
+    }
+    if (pressed && evdevCode == KEY_GRAVE && m_windowCycle && !m_windowCycle->isCycling()
+        && m_controller->sameAppCycleAllowed()
+        && shouldProcessAcceleratorNow(accelerator)) {
+        const auto mods = accelerator.modifiers() & ~ShiftDown;
+        const Accelerator tab(XKB_KEY_Tab, KEY_TAB, mods, Accelerator::KeyState::Pressed);
+        if (mods && m_controller->doesAcceleratorMatchAction(tab, AcceleratorAction::CycleForwardMru)) {
+            m_consumedGrave = true;
+            m_windowCycle->cycleSameApp(accelerator.isShiftDown());
+            return true;
+        }
+    }
+
     // The client saw the cycle's modifiers go down, so it gets their release as well.
     if (m_windowCycle && m_windowCycle->isCycling()
         && !m_controller->doesAcceleratorMatchAction(accelerator,
@@ -212,7 +242,40 @@ bool AcceleratorFilter::onKey(input::Timestamp timestamp, uint32_t evdevCode, bo
             startRepeat(accelerator);
         return true;
     }
+    // Desktop shortcuts take priority over portal bindings.
+    if (pressed && onPortalShortcut && seat
+            && !seat->shortcutsInhibition()->isActive()
+            && m_controller->portalShortcutsAllowed()
+            && !m_controller->hasDesktopShortcut(accelerator)
+            && !isSystemKey(accelerator.keysym())
+            && !accelerator.isAltGrDown()
+            && (!m_windowCycle || !m_windowCycle->isCycling())) {
+        auto &registry = m_controller->portalShortcuts();
+        if (const auto *binding = registry.press(evdevCode, accelerator.modifiers())) {
+            const auto copy = *binding;
+            m_consumedPortalKeys.insert(evdevCode);
+            onPortalShortcut(copy, true);
+            return true;
+        }
+    }
+
     return m_next && m_next->onKey(timestamp, evdevCode, pressed);
+}
+
+void AcceleratorFilter::resetPortalShortcuts()
+{
+    m_consumedPortalKeys.clear();
+    releasePortalShortcuts();
+}
+
+void AcceleratorFilter::releasePortalShortcuts()
+{
+    const auto released = m_controller->portalShortcuts().releaseAll();
+
+    for (const auto &binding : released) {
+        if (onPortalShortcut)
+            onPortalShortcut(binding, false);
+    }
 }
 
 bool AcceleratorFilter::onSecureKey(input::Timestamp, uint32_t evdevCode, bool pressed)

@@ -218,6 +218,8 @@ std::vector<Frame> load(input::CursorShape shape, int size, const std::string &t
             {"wait", {"watch"}},
             {"progress", {"left_ptr_watch"}},
             {"move", {"fleur"}},
+            {"col-resize", {"ew-resize", "sb_h_double_arrow", "size_hor"}},
+            {"row-resize", {"ns-resize", "sb_v_double_arrow", "size_ver"}},
             {"ew-resize", {"sb_h_double_arrow", "size_hor"}},
             {"ns-resize", {"sb_v_double_arrow", "size_ver"}},
             {"nesw-resize", {"fd_double_arrow", "size_bdiag"}},

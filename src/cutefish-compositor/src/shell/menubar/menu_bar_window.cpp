@@ -41,6 +41,7 @@
 
 using cutefish::i18n::tr;
 
+#include "base/process.h"
 namespace cutefish::shell {
 
 using Panel = MenuBarPanels::Panel;
@@ -180,6 +181,13 @@ MenuBarWindow::MenuBarWindow(Shell *shell, std::unique_ptr<MenuBar> menuBar)
     m_network = statusIcon("network", Panel::Network, MenuBar::Control::WiFi);
     m_battery = statusIcon("battery", Panel::Battery, MenuBar::Control::Battery);
     m_battery->setIconWidth(BarContext::kIconSize + 6);
+    m_searchRC=m_root->addChild<StatusIcon>(this);
+    m_searchRC->setName("search");
+    m_searchRC->setGlyph("search");
+    m_searchRC->onPressed=[](const ui::PointerEvent&){
+        if(auto *bus=base::dbus::Connection::session())
+            base::dbus::Proxy(bus,"org.cutefish.Launchpad","/Launchpad","org.cutefish.Launchpad").send("toggleSearchFromBar");
+    };
     m_control = statusIcon("control", Panel::ControlCenter, std::nullopt);
     m_control->setIconName("control");
     m_clock = m_root->addChild<ClockItem>(this);
@@ -258,8 +266,13 @@ void MenuBarWindow::updateGeometry()
     const Shell::Output *output = m_shell->output({});
     if (!output)
         return;
+    const base::Rect geometry(output->bounds.x(), output->bounds.y(), output->bounds.width(), kHeight);
+    // Popups use coordinates relative to the previous output. Do not keep
+    // grabs or detached panels when hotplug/resolution changes move the bar.
+    if (m_window->geometry() != geometry || m_window->outputName() != output->name)
+        closePopups();
     m_window->setOutput(output->name);
-    m_window->setGeometry(base::Rect(output->bounds.x(), output->bounds.y(), output->bounds.width(), kHeight));
+    m_window->setGeometry(geometry);
     m_window->setExclusiveZone(wm::ScreenEdge::Top, kHeight);
     updateStatusItemLimits();
     updatePlateBlur();
@@ -331,7 +344,7 @@ void MenuBarWindow::updateLook()
     if (wm::StatusItems *items = m_shell->windowManager() ? m_shell->windowManager()->statusItems() : nullptr) {
         items->setAppearance(light, textColor().argb());
     }
-    for (StatusIcon *icon : {m_volume, m_bluetooth, m_network, m_battery, m_control})
+    for (StatusIcon *icon : {m_volume, m_bluetooth, m_network, m_battery, m_searchRC, m_control})
         icon->updateLook();
     m_clock->updateLook();
     m_recording->updateLook();
@@ -417,6 +430,7 @@ void MenuBarWindow::setIndicators(MenuBarIndicators *indicators)
 void MenuBarWindow::updateIndicators()
 {
     const MenuBarIndicators::Audio audio = m_indicators ? m_indicators->audio() : MenuBarIndicators::Audio();
+    m_searchRC->setVisible(m_menuBar->isControlShown(MenuBar::Control::Search));
     m_volume->setVisible(audio.hasSink && m_menuBar->isControlShown(MenuBar::Control::Sound));
     const double level = audio.hasSink ? audio.volume * 100.0 : -1;
     const char *volumeIcon = level <= 0 ? "audio-volume-muted-symbolic"
@@ -481,7 +495,7 @@ void MenuBarWindow::layoutRow()
     preferred(m_statusItems, m_statusItems->preferredWidth());
     m_tray->setVisible(m_tray->count() > 0);
     preferred(m_tray, m_tray->preferredWidth());
-    for (StatusIcon *icon : {m_volume, m_bluetooth, m_network, m_battery, m_control})
+    for (StatusIcon *icon : {m_volume, m_bluetooth, m_network, m_battery, m_searchRC, m_control})
         preferred(icon, icon->preferredWidth());
     preferred(m_clock, m_clock->preferredWidth());
     m_root->requestLayout();
@@ -640,6 +654,7 @@ void MenuBarWindow::toggleControlMenu(StatusIcon *icon, MenuBar::Control control
     }
     m_controlMenu = std::make_unique<ui::Menu>();
     ui::Menu &menu = *m_controlMenu;
+    menu.setContinuousCorners(true);
     if (control == MenuBar::Control::Battery) {
         Battery &battery = m_menuBar->battery();
         const size_t percentage = menu.addItem(tr("Show Percentage"),

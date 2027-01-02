@@ -6,6 +6,7 @@
 #define CUTEFISH_INPUT_SHORTCUTS_INHIBITION_H_
 
 #include <map>
+#include "base/signal.h"
 
 #include "compositor/surface_observer.h"
 
@@ -38,6 +39,8 @@ public:
     bool add(ShortcutsInhibitorDelegate* delegate);
 
     void remove(ShortcutsInhibitorDelegate* delegate);
+
+    base::Signal<> inhibitorActivated;
 
     bool isActive() const { return m_active; }
 

@@ -490,12 +490,31 @@ void CompositorShell::initAccelerators()
             m_acceleratorController.get(), m_seat.xkbTracker(), &m_windowManager,
             m_windowCycle.get(), m_inputManager.eventSink());
     m_acceleratorFilter->setKeyRepeatSettings(m_seat.keyRepeatSettings());
+
+    m_portalSessionBlocked =
+            m_sessionTeardown.portalSessionBlocked.connect([this] {
+                if (m_acceleratorFilter)
+                    m_acceleratorFilter->resetPortalShortcuts();
+            });
+
+    m_portalInhibitorActivated =
+            m_seat.shortcutsInhibition()->inhibitorActivated.connect([this] {
+                if (m_acceleratorFilter)
+                    m_acceleratorFilter->releasePortalShortcuts();
+            });
     m_inputManager.setEventSink(m_acceleratorFilter.get());
 
     m_acceleratorService = std::make_unique<accelerators::AcceleratorService>(
             m_acceleratorConfiguration.get(), m_acceleratorController.get(),
             m_seat.xkbTracker());
     m_acceleratorService->registerService();
+
+    m_acceleratorFilter->onPortalShortcut =
+            [this](const accelerators::PortalShortcutRegistry::Binding &binding,
+                   bool pressed) {
+                if (m_acceleratorService)
+                    m_acceleratorService->dispatchPortalShortcut(binding, pressed);
+            };
 
     if (!m_options.login) {
         m_hotCorners = std::make_unique<accelerators::HotCornerController>(
@@ -1286,6 +1305,8 @@ bool CompositorShell::initDrm()
         for (const auto &output : m_backend->allOutputs())
             output->reportStats();
         if (!active) {
+            if (m_acceleratorFilter)
+                m_acceleratorFilter->resetPortalShortcuts();
             m_seat.drag()->cancel();
             m_scene.retireClosing();
         }

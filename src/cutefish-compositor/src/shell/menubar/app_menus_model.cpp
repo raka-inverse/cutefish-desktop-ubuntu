@@ -11,12 +11,14 @@
 #include "compositor/menu_model.h"
 #include "compositor/surface.h"
 #include "shell/common/task_windows.h"
+#include "shell/common/app_launcher.h"
 #include "input/drag.h"
 #include "input/seat.h"
 #include "shell/shell.h"
 #include "shell/menubar/application_menu.h"
 #include "shell/menubar/menu_popup.h"
 #include "shell/menubar/power_actions.h"
+#include "shell/menubar/system_menu_actions.h"
 #include "ui/application.h"
 #include "ui/event.h"
 #include "ui/menu.h"
@@ -36,6 +38,7 @@ AppMenusModel::AppMenusModel(Shell *shell, AppMenuRegistrar *registrar, PowerAct
 {
     m_applicationMenu = std::make_unique<ApplicationMenu>(shell->bus(), shell->taskWindows(), shell->tasks(),
                                                           registrar);
+    m_systemActions = std::make_unique<SystemMenuActions>(shell);
     buildUserMenu();
     m_applicationRowMenu->onAboutToShow = [this] { fillApplicationMenu(); };
     m_userMenu->onClosed = [this] { menuClosed(); };
@@ -106,8 +109,18 @@ void AppMenusModel::buildUserMenu()
 {
     ui::Menu &menu = *m_userMenu;
     Shell *shell = m_shell;
-    menu.addItem(tr("About"), [shell] { shell->openSettings({"-m", "about"}); });
+    menu.setMinimumWidth(220);
+    menu.setContinuousCorners(true);
+    menu.addItem(tr("About Computer"), [shell] { shell->openSettings({"--about-computer"}); });
     menu.addItem(tr("Settings"), [shell] { shell->openSettings(); });
+    menu.addItem(tr("Software Update"), [shell] { shell->openSettings({"-m", "softwareupdate"}); });
+    menu.addSeparator();
+    m_systemActions->addRecentItems(menu);
+    menu.addSeparator();
+    menu.addItem(tr("System Monitor"), [shell] {
+        shell->launcher().launchCommand({"cutefish-system-monitor"}, {}, "cutefish-system-monitor");
+    });
+    m_systemActions->addForceQuit(menu);
     menu.addSeparator();
     PowerActions *power = m_power;
     menu.addItem(tr("Suspend"), [power] {
@@ -145,6 +158,7 @@ void AppMenusModel::retranslate()
 void AppMenusModel::fillApplicationMenu()
 {
     ui::Menu &menu = *m_applicationRowMenu;
+    menu.setContinuousCorners(true);
     menu.clear();
     ApplicationMenu *application = m_applicationMenu.get();
     const size_t hide = menu.addItem(format(tr("Hide {name}"), {{"name", application->title()}}),
@@ -376,6 +390,16 @@ bool AppMenusModel::hasMenu(size_t row) const
         return true;
     const compositor::MenuItem *item = m_shown ? m_shown->item(m_rows[row].id) : nullptr;
     return item && (item->hasSubmenu || !item->children.empty());
+}
+
+bool AppMenusModel::rowEnabled(size_t row) const
+{
+    if (row >= m_rows.size())
+        return false;
+    if (m_rows[row].kind == Kind::User || (m_rows[row].kind == Kind::Application && m_rows[row].id < 0))
+        return true;
+    const compositor::MenuItem *item = m_shown ? m_shown->item(m_rows[row].id) : nullptr;
+    return item && item->enabled;
 }
 
 ui::Menu *AppMenusModel::menuAt(size_t row)

@@ -358,6 +358,7 @@ TileSlider::TileSlider(std::string title)
 {
     m_title = addChild<ui::Label>(std::move(title));
     m_title->setElide(ui::Label::Elide::Right);
+    m_title->setWeight(600);
     m_chevron = addChild<DetailChevron>();
     m_chevron->setVisible(false);
     m_slider = addChild<LevelSlider>();
@@ -365,6 +366,11 @@ TileSlider::TileSlider(std::string title)
     m_large = addChild<SvgIcon>();
     m_small->setVisible(false);
     m_large->setVisible(false);
+    m_readout = addChild<ui::Label>();
+    m_readout->setName("level-value");
+    m_readout->setElide(ui::Label::Elide::Right);
+    m_readout->setWeight(500);
+    m_readout->setVisible(false);
 }
 
 TileSlider::~TileSlider() = default;
@@ -374,7 +380,7 @@ void TileSlider::setModule(bool module)
     if (module == m_module)
         return;
     m_module = module;
-    m_title->setWeight(module ? panel::kModuleTitleWeight : 400);
+    m_title->setWeight(module ? panel::kModuleTitleWeight : 600);
     m_slider->setLine(module);
     m_small->setVisible(module);
     m_large->setVisible(module);
@@ -410,6 +416,20 @@ void TileSlider::setTitle(std::string title)
     requestLayout();
 }
 
+void TileSlider::setValueText(std::string value)
+{
+    if (value == m_readout->text())
+        return;
+    m_readout->setText(std::move(value));
+    m_readout->setVisible(!m_readout->text().empty());
+    requestLayout();
+}
+
+const std::string &TileSlider::valueText() const
+{
+    return m_readout->text();
+}
+
 void TileSlider::setHasDetail(bool detail)
 {
     if (detail == m_hasDetail)
@@ -417,6 +437,7 @@ void TileSlider::setHasDetail(bool detail)
     m_hasDetail = detail;
     setTracksHover(detail || m_module);
     m_chevron->setVisible(detail);
+    m_chevron->setShown(detail);
     requestLayout();
 }
 
@@ -475,7 +496,17 @@ void TileSlider::layoutAsModule()
     m_small->setTint(ink);
     m_large->setTint(ink);
     const double chevron = DetailChevron::kModuleSize;
-    layoutModule(width, scale, kModulePadding + chevron, m_title, m_small, m_large, m_slider);
+    const double spacing = ui::Theme::current().smallSpacing;
+    m_readout->setFontSize(ui::Theme::current().smallFontSize());
+    m_readout->setColor(panel::secondaryTextColor(this));
+    const double readoutWidth = m_readout->isVisible()
+        ? std::min(m_readout->sizeHint().width, std::max(0.0, width / 3)) : 0;
+    const double readoutRight = width - kModuleTrailing - (m_hasDetail ? chevron + spacing : 0);
+    const double trailing = width - readoutRight + (readoutWidth > 0 ? readoutWidth + spacing : 0);
+    layoutModule(width, scale, trailing, m_title, m_small, m_large, m_slider);
+    const double baseline = m_title->geometry().y + m_title->baselineOffset();
+    m_readout->setGeometry({readoutRight - readoutWidth, alignedLabelTop(m_readout, baseline, scale),
+                            readoutWidth, m_readout->sizeHint().height});
     // Across from the title's capitals.
     const double capCentre = m_title->geometry().y + m_title->baselineOffset() - m_title->capHeight() / 2;
     m_chevron->setColor(panel::moduleChevronColor(this));
@@ -501,8 +532,18 @@ void TileSlider::layout()
         m_chevron->setGeometry({padding + width - size, snapToDevice(capCenter - size / 2, scale), size, size});
         trailing = size + ui::Theme::current().smallSpacing;
     }
+    m_readout->setFontSize(ui::Theme::current().smallFontSize());
+    m_readout->setColor(panel::secondaryTextColor(this));
+    const double readoutWidth = m_readout->isVisible()
+        ? std::min(m_readout->sizeHint().width, std::max(0.0, width / 3)) : 0;
+    const double readoutRight = padding + width - trailing;
+    if (readoutWidth > 0)
+        trailing += readoutWidth + ui::Theme::current().smallSpacing;
     m_title->setColor(panel::ink(this));
     layoutTitled(m_title, m_slider, geometry().width, scale, trailing);
+    const double baseline = m_title->geometry().y + m_title->baselineOffset();
+    m_readout->setGeometry({readoutRight - readoutWidth, alignedLabelTop(m_readout, baseline, scale),
+                            readoutWidth, m_readout->sizeHint().height});
 }
 
 void TileSlider::paint(ui::Painter &painter)
@@ -513,7 +554,6 @@ void TileSlider::paint(ui::Painter &painter)
 void TileSlider::hoverChanged()
 {
     updateKnob();
-    m_chevron->setShown(m_hasDetail && isHovered());
 }
 
 void TileSlider::pointerPress(const ui::PointerEvent &event)

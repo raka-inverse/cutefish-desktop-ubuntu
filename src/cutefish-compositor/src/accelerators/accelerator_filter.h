@@ -10,8 +10,10 @@
 #define CUTEFISH_ACCELERATORS_ACCELERATOR_FILTER_H_
 
 #include <functional>
+#include <set>
 
 #include "accelerators/accelerator.h"
+#include "accelerators/portal_shortcut_registry.h"
 #include "base/geometry.h"
 #include "base/timer.h"
 #include "input/event_sink.h"
@@ -50,6 +52,13 @@ public:
     std::function<void(const Accelerator &)> onKeyPressed;
     std::function<void(const Accelerator &)> onKeyReleased;
 
+    // Only approved portal bindings produce notifications.
+    std::function<void(const PortalShortcutRegistry::Binding &, bool)>
+            onPortalShortcut;
+
+    void releasePortalShortcuts();
+    void resetPortalShortcuts();
+
     // libinput sends no repeats, so a held repeatable accelerator is performed
     // again at the keyboard's own rate, the way the seat repeats for clients.
     void setKeyRepeatSettings(const input::KeyRepeatSettings &settings);
@@ -81,6 +90,8 @@ private:
     const input::XkbTracker *m_xkb = nullptr;
     // What the accelerator that started the window cycle held besides Shift.
     uint32_t m_cycleModifiers = 0;
+    bool m_consumedGrave = false;
+    std::set<uint32_t> m_consumedPortalKeys;
     wm::WindowManager *m_windowManager = nullptr;
     wm::WindowCycleController *m_windowCycle = nullptr;
     input::EventSink *m_next = nullptr;

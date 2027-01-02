@@ -51,7 +51,7 @@ mkdir -p "$CCACHE_DIR"
 
 ccache --zero-stats
 ccache --show-stats
-echo "=== Downloading upstream sources ==="
+echo "=== Fetching pinned external Skia ==="
 
 bash scripts/ci-fetch.sh
 

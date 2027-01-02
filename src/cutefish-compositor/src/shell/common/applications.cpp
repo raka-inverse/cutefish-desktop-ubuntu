@@ -130,7 +130,12 @@ DesktopEntryPtr RegistryApplications::resolveWindow(const std::string &appId, co
                                                     const std::string &executablePath,
                                                     const std::string &executableName) const
 {
-    return m_registry.resolveWindow(appId, windowClass, executablePath, executableName);
+    auto entry = m_registry.resolveWindow(appId, windowClass, executablePath, executableName);
+    if (!entry && (appId == "firefox" || appId == "org.mozilla.firefox" || appId == "firefox_firefox")) {
+        for (const char* id : {"firefox_firefox.desktop", "firefox.desktop", "org.mozilla.firefox.desktop"})
+            if (auto browser = byId(id)) return browser;
+    }
+    return entry;
 }
 
 const std::vector<DesktopEntryPtr> &RegistryApplications::applications() const

@@ -52,6 +52,8 @@ bool Launchpad::registerService()
     auto object = std::make_unique<base::dbus::Object>(m_bus, "/Launchpad", "org.cutefish.Launchpad");
     object->addMethod("show", [this] { show(); });
     object->addMethod("hide", [this] { hide(); });
+    object->addMethod("toggleSearch", [this] { if(toggleSearch)toggleSearch(false); });
+    object->addMethod("toggleSearchFromBar", [this] { if(toggleSearch)toggleSearch(true); });
     object->addMethod("toggle", [this] { toggle(); });
     if (!object->publish()
         || !m_bus->requestName("org.cutefish.Launchpad", base::dbus::Connection::DoNotQueue)) {

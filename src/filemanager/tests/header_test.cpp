@@ -13,6 +13,7 @@
 #include "base/url.h"
 #include "ui/application.h"
 #include "ui/header_button.h"
+#include "ui/label.h"
 #include "ui/menu.h"
 #include "ui/test_input.h"
 #include "ui/text_area.h"
@@ -120,6 +121,102 @@ TEST(HeaderTest, ViewModeButtonsSwitchAndFollowPreferences)
     EXPECT_TRUE(list->isChecked());
     EXPECT_FALSE(icons->isChecked());
     preferences.setViewMethod(fm::Preferences::Grid);
+}
+
+TEST(HeaderTest, FooterPreferencesPersistIndependently)
+{
+    fmtest::TemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    const std::string config = directory.filePath("preferences.conf");
+    {
+        fm::Preferences preferences(config);
+        EXPECT_FALSE(preferences.showStatusBar());
+        EXPECT_FALSE(preferences.showPathBar());
+        preferences.setShowStatusBar(true);
+    }
+    {
+        fm::Preferences preferences(config);
+        EXPECT_TRUE(preferences.showStatusBar());
+        EXPECT_FALSE(preferences.showPathBar());
+        preferences.setShowPathBar(true);
+        preferences.setShowStatusBar(false);
+    }
+    fm::Preferences preferences(config);
+    EXPECT_FALSE(preferences.showStatusBar());
+    EXPECT_TRUE(preferences.showPathBar());
+}
+
+TEST(HeaderTest, OptionalFooterTracksTheActiveFolderAndSelection)
+{
+    auto& preferences = fm::Preferences::instance();
+    const bool oldPath = preferences.showPathBar();
+    const bool oldStatus = preferences.showStatusBar();
+    const bool oldCapacity = preferences.showFreeSpace();
+    struct Restore {
+        bool path;
+        bool status;
+        bool capacity;
+        ~Restore() {
+            fm::Preferences::instance().setShowPathBar(path);
+            fm::Preferences::instance().setShowStatusBar(status);
+            fm::Preferences::instance().setShowFreeSpace(capacity);
+        }
+    } restore {oldPath, oldStatus, oldCapacity};
+    preferences.setShowFreeSpace(false);
+    preferences.setShowPathBar(false);
+    preferences.setShowStatusBar(false);
+    fmtest::TemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    ASSERT_TRUE(fmtest::writeFile(directory.filePath("alpha.txt")));
+    ASSERT_TRUE(fmtest::writeFile(directory.filePath("beta.txt")));
+    ASSERT_TRUE(std::filesystem::create_directory(directory.filePath("Nested")));
+    WindowHost host;
+    fm::FolderPage::Start start;
+    start.url = base::url::fromLocalFile(directory.path());
+    fm::FolderWindow folderWindow(&host, start, {600, 500});
+    auto& window = folderWindow.window();
+    folderWindow.show();
+    auto& model = folderWindow.currentPage()->model();
+    ASSERT_TRUE(runUntil(s_app->loop(), [&] { return model.status() == fm::FolderModel::Status::Ready
+                                                   && model.count() == 3; }));
+
+    auto* footer = findView(window.contentView(), "folderFooter");
+    auto* path = findView(window.contentView(), "bottomPathBar");
+    auto* status = dynamic_cast<ui::Label*>(findView(window.contentView(), "statusBar"));
+    auto* pages = findView(window.contentView(), "pages");
+    ASSERT_TRUE(footer && path && status && pages);
+    window.grab();
+    const double fullHeight = pages->geometry().height;
+    EXPECT_FALSE(footer->isVisible());
+
+    preferences.setShowStatusBar(true);
+    window.grab();
+    EXPECT_TRUE(status->isVisible());
+    EXPECT_FALSE(path->isVisible());
+    EXPECT_EQ(status->text(), "3 items");
+    EXPECT_LT(pages->geometry().height, fullHeight);
+    model.setSelected(0);
+    EXPECT_EQ(status->text(), "1 of 3 selected");
+
+    preferences.setShowPathBar(true);
+    window.grab();
+    EXPECT_TRUE(path->isVisible());
+    EXPECT_TRUE(status->isVisible());
+    EXPECT_DOUBLE_EQ(pages->geometry().height + footer->geometry().height, fullHeight);
+
+    folderWindow.openTab(base::url::fromLocalFile(directory.filePath("Nested")));
+    ASSERT_TRUE(runUntil(s_app->loop(), [&] {
+        return folderWindow.currentPage()->model().status() == fm::FolderModel::Status::Ready;
+    }));
+    EXPECT_EQ(status->text(), "0 items");
+    folderWindow.setCurrentTab(0);
+    EXPECT_EQ(status->text(), "1 of 3 selected");
+
+    preferences.setShowPathBar(false);
+    preferences.setShowStatusBar(false);
+    window.grab();
+    EXPECT_FALSE(footer->isVisible());
+    EXPECT_DOUBLE_EQ(pages->geometry().height, fullHeight);
 }
 
 // A maximized window still moves from the path bar, as from the rest of the
@@ -276,4 +373,82 @@ TEST(HeaderTest, LanguageChangeKeepsWhereTheUserWas)
     EXPECT_TRUE(view->isRenaming());
     EXPECT_EQ(findView(view, "renameEditor"), editor);
     EXPECT_EQ(field->text(), "draft.txt");
+}
+
+TEST(HeaderTest, AdvancedPreferencesPersistAndFolderOverridesAreIndependent)
+{
+    fmtest::TemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    const auto config = directory.filePath("advanced.conf");
+    const std::string a = directory.filePath("A"), b = directory.filePath("B");
+    {
+        fm::Preferences p(config);
+        auto options=p.optionsFor(a);
+        options.mode=fm::Preferences::Columns;
+        options.iconSize=96;
+        options.columns=2;
+        options.sort=fm::Preferences::Size;
+        p.setFolderOptions(a,options);
+        p.setViewMethod(fm::Preferences::Gallery);
+        p.setShowSidebar(false);
+        p.setToolbarActions(fm::Preferences::NewFolder | fm::Preferences::Info);
+        p.setSidebarSections(fm::Preferences::Internal);
+        p.setShowFreeSpace(false);
+        p.setNewWindowLocation("~");
+        p.setShowExtensions(false);
+        p.setWarnExtension(false);
+        p.setAlternateOpenInTab(false);
+        EXPECT_EQ(p.optionsFor(a).mode,fm::Preferences::Columns);
+        EXPECT_EQ(p.optionsFor(b).mode,fm::Preferences::Gallery);
+    }
+    fm::Preferences p(config);
+    EXPECT_EQ(p.optionsFor(a).mode,fm::Preferences::Columns);
+    EXPECT_EQ(p.optionsFor(a).iconSize,96);
+    EXPECT_EQ(p.optionsFor(a).columns,2);
+    EXPECT_EQ(p.optionsFor(a).sort,fm::Preferences::Size);
+    EXPECT_EQ(p.optionsFor(b).mode,fm::Preferences::Gallery);
+    EXPECT_FALSE(p.showSidebar());
+    EXPECT_FALSE(p.showFreeSpace());
+    EXPECT_FALSE(p.showExtensions());
+    EXPECT_FALSE(p.warnExtension());
+    EXPECT_FALSE(p.alternateOpenInTab());
+    EXPECT_EQ(p.newWindowLocation(),"~");
+    EXPECT_EQ(p.toolbarActions(),fm::Preferences::NewFolder | fm::Preferences::Info);
+    EXPECT_EQ(p.sidebarSections(),fm::Preferences::Internal);
+    p.clearFolderOptions(a);
+    EXPECT_FALSE(p.hasFolderOptions(a));
+    EXPECT_EQ(p.optionsFor(a).mode,fm::Preferences::Gallery);
+}
+
+TEST(HeaderTest, BrowserExtraModesReuseTheCurrentFolder)
+{
+    auto& p=fm::Preferences::instance();
+    const int previous=p.viewMethod();
+    struct Restore {int mode; ~Restore(){fm::Preferences::instance().setViewMethod(mode);}} restore{previous};
+    p.setViewMethod(fm::Preferences::Grid);
+    fmtest::TemporaryDir directory;
+    ASSERT_TRUE(directory.isValid());
+    ASSERT_TRUE(fmtest::writeFile(directory.filePath("sample.txt")));
+    WindowHost host;
+    fm::FolderPage::Start start;
+    start.url=base::url::fromLocalFile(directory.path());
+    fm::FolderWindow folder(&host,start,{900,620});
+    folder.show();
+    ASSERT_TRUE(runUntil(s_app->loop(),[&]{return folder.currentPage()->model().status()==fm::FolderModel::Status::Ready;}));
+    auto* page=folder.currentPage();
+    page->setViewMethod(fm::Preferences::Columns);
+    folder.window().grab();
+    EXPECT_EQ(page->viewMethod(),fm::Preferences::Columns);
+    EXPECT_NE(findView(folder.window().contentView(),"columnParent"),nullptr);
+    EXPECT_EQ(page->model().count(),1);
+    page->setViewMethod(fm::Preferences::Gallery);
+    folder.window().grab();
+    EXPECT_EQ(page->viewMethod(),fm::Preferences::Gallery);
+    auto* summary=findView(folder.window().contentView(),"fileSummary");
+    ASSERT_NE(summary,nullptr);
+    EXPECT_TRUE(summary->isVisible());
+    EXPECT_EQ(page->model().count(),1);
+    page->setViewMethod(fm::Preferences::Grid);
+    folder.window().grab();
+    EXPECT_EQ(page->viewMethod(),fm::Preferences::Grid);
 }

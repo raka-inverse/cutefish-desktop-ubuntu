@@ -123,7 +123,33 @@ uint32_t AppRuntime::startProcess(const std::string &appId, const std::vector<st
                                   const std::string &workingDirectory, const std::string &activationToken)
 {
     cutefish::core::Environment environment = applicationEnvironment();
-    const std::vector<std::string> arguments = withChromiumSwitches(command);
+    auto arguments = withChromiumSwitches(command);
+    if (!arguments.empty() && environment.contains("XDG_SESSION_TYPE")
+        && environment.at("XDG_SESSION_TYPE") == "wayland"
+        && environment.contains("WAYLAND_DISPLAY")) {
+        const auto &exe = arguments.front();
+        const bool spotify = exe == "/snap/bin/spotify";
+        if (spotify || exe == "/snap/bin/discord" || exe == "/snap/bin/postman") {
+            auto &display = environment.at("WAYLAND_DISPLAY");
+            const auto runtime = environment.find("XDG_RUNTIME_DIR");
+            if (!display.empty() && display.front() != '/' && runtime != environment.end()
+                && runtime->second.starts_with('/'))
+                display = (std::filesystem::path(runtime->second) / display).string();
+
+            const auto end = std::find(arguments.begin() + 1, arguments.end(), "--");
+            const auto hasOption = [&](const std::string &key) {
+                return std::any_of(arguments.begin() + 1, end, [&](const auto &arg) {
+                    return arg == key || arg.starts_with(key + "=");
+                });
+            };
+            if (!hasOption("--ozone-platform")) {
+                const bool addOzone = spotify && !hasOption("--enable-features");
+                arguments.insert(arguments.begin() + 1, "--ozone-platform=wayland");
+                if (addOzone)
+                    arguments.insert(arguments.begin() + 1, "--enable-features=UseOzonePlatform");
+            }
+        }
+    }
     if (!activationToken.empty())
         environment["XDG_ACTIVATION_TOKEN"] = activationToken;
 

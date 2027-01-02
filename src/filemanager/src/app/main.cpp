@@ -4,6 +4,7 @@
 #include "app/application.h"
 #include "core/launcher.h"
 #include "model/foldermodel.h"
+#include "core/preferences.h"
 
 #include "base/command_line.h"
 #include "base/dbus.h"
@@ -32,8 +33,10 @@ static std::vector<std::string> formatUriList(const std::vector<std::string>& li
     std::vector<std::string> urls;
     for (const std::string& path : list)
         urls.push_back(fm::FolderModel::resolve(path));
-    if (urls.empty())
-        urls.push_back(fm::FolderModel::resolve("."));
+    if (urls.empty()) {
+        const auto location=fm::Preferences::instance().newWindowLocation();
+        urls.push_back(fm::FolderModel::resolve(location.empty()? "." : location));
+    }
     return urls;
 }
 
